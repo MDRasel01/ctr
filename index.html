@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Client requirement tracker</title>
-<meta name="claude:search" content="A working requirement tracker for a freelance web developer. Clients submit change requests through a portal form; the admin sees every client's start date, days running, gaps between requests and an append-only activity log with a hash chain. Cobalt and white tool layout, like a project ledger or ticket tracker.">
+<meta name="claude:search" content="A requirement tracker for a freelance web developer with sign-up, admin approval and login. Clients see one page with a small bento summary, a request form and their request cards; the admin sees bento overview cards, client management with approvals, each client's request history with gaps in days, and a hash-chained activity log. Cobalt and white app layout, like a ticket tracker or client portal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0a0d18);--card:light-dark(#fff,#121728);--ink:light-dark(#0b0d14,#eef1fa);--mut:light-dark(#5a6072,#a3a9bd);--line:light-dark(#e2e6f0,#262c42);--blue:#1240e0;--pale:light-dark(#eef2ff,#18204a);--amb:light-dark(#fff1d6,#3a2a0c);--ambi:light-dark(#8a4b00,#ffc977);--ok:light-dark(#dcf7e6,#0f3320);--oki:light-dark(#146c37,#86e3a9);--gr:light-dark(#eef0f4,#20263a)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0a0d18);--card:light-dark(#fff,#121728);--ink:light-dark(#0b0d14,#eef1fa);--mut:light-dark(#596075,#a3a9bd);--line:light-dark(#e1e5ef,#262c42);--blue:#1240e0;--pale:light-dark(#eef2ff,#18204a);--amb:light-dark(#fff1d6,#3a2a0c);--ambi:light-dark(#8a4b00,#ffc977);--ok:light-dark(#dcf7e6,#0f3320);--oki:light-dark(#146c37,#86e3a9);--gr:light-dark(#eef0f4,#20263a);--bad:light-dark(#b42318,#ff9b8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -16,293 +17,371 @@ h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-heigh
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
 button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:500}
+button.link{border:0;background:none;color:var(--blue);padding:0;min-height:0;font-weight:500}
+button:disabled{opacity:.55;cursor:default}
 input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+label{display:grid;gap:6px;font-size:14px;font-weight:500}
 :focus-visible{outline:3px solid #7d96ff;outline-offset:2px}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto}.hide{display:none!important}.note{font-size:13px;color:var(--mut)}.err{color:var(--bad);font-size:14px;margin:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<style>
-header{background:var(--blue);color:#fff}
-.bar{max-width:1240px;margin:auto;padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-.brand{display:flex;align-items:center;gap:10px;font-family:"Space Grotesk",sans-serif;font-size:20px}
-.brand b{width:34px;height:34px;border-radius:8px;background:#fff;color:var(--blue);display:grid;place-items:center;font-size:14px}
-nav{display:flex;flex-wrap:wrap;gap:6px}
-nav a{color:#dfe6ff;text-decoration:none;padding:10px 14px;border-radius:8px;font-size:15px}
-nav a.on{background:#fff;color:var(--blue);font-weight:500}
-main{max-width:1240px;margin:auto;padding:28px 20px 60px}
-.note{font-size:13px;color:var(--mut)}
-</style>
-<header><div class="bar">
-  <div class="brand"><b>RQ</b>Requirement ledger</div>
-  <nav id="nav">
-    <a href="#dashboard">Dashboard</a><a href="#client">Client timeline</a><a href="#portal">Client portal</a><a href="#log">Activity log</a>
-  </nav>
-</div></header>
 
 <style>
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:20px 0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-.stat span{font-size:13px;color:var(--mut)}.stat strong{display:block;font:600 34px/1.1 "Space Grotesk",sans-serif;margin-top:6px}
-.stat.warn{background:var(--amb);border-color:transparent}.stat.warn span,.stat.warn strong{color:var(--ambi)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:18px}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;font-weight:500;color:var(--mut)}
-td a{color:var(--blue);font-weight:500;text-decoration:none}
-.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:500;background:var(--gr);white-space:nowrap}
-.chip.new{background:var(--pale);color:var(--blue)}.chip.prog{background:var(--pale);color:light-dark(#1d3aa8,#b8c6ff)}
-.chip.done{background:var(--ok);color:var(--oki)}.chip.gap{background:var(--amb);color:var(--ambi)}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
-label{display:grid;gap:6px;font-size:14px;font-weight:500}
-.view{display:none}.view.on{display:block}
+#auth{min-height:100vh;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.hero{background:var(--blue);color:#fff;padding:48px clamp(20px,5vw,64px);display:flex;flex-direction:column;justify-content:center;gap:22px}
+.hero h1{font-size:clamp(34px,5vw,50px);line-height:1.05}
+.hero p{margin:0;color:#dbe3ff;max-width:34em}
+.steps{display:grid;gap:10px;margin-top:8px}
+.steps div{display:flex;gap:12px;align-items:center;background:#ffffff1a;border-radius:12px;padding:12px 14px}
+.steps b{flex:none;width:30px;height:30px;border-radius:50%;background:#fff;color:var(--blue);display:grid;place-items:center;font-size:14px}
+.authbox{display:grid;place-items:center;padding:40px 20px}
+.authcard{width:100%;max-width:420px;display:grid;gap:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--gr);border-radius:12px;padding:4px}
+.tabs button{border:0;background:none}.tabs button.on{background:var(--card);font-weight:500}
+.demo{background:var(--pale);border-radius:12px;padding:12px 14px;font-size:14px;display:grid;gap:4px}
+.demo code{font-size:13px;overflow-wrap:anywhere}
+.okmsg{background:var(--ok);color:var(--oki);border-radius:10px;padding:12px 14px;font-size:14px;margin:0}
 </style>
-<main>
-<section class="view" id="v-dashboard">
-  <div class="row"><div><h1 style="font-size:38px">Every request, with the date it really came in</h1>
-  <p class="note" style="margin:8px 0 0">Requests go live as soon as a client submits them. Nothing is ever overwritten.</p></div></div>
-  <div class="stats" id="stats"></div>
-  <div class="card">
-    <div class="row"><h2 style="font-size:20px">Clients</h2><span class="note">Sample data, saved in this browser</span></div>
-    <div class="scroll"><table class="stack" id="ctable"></table></div>
-  </div>
-  <form class="card" id="addClient">
-    <h2 style="font-size:20px;margin-bottom:14px">Add a client</h2>
-    <div class="form">
-      <label>Client name<input id="cName" required placeholder="e.g. Nur Fashion House"></label>
-      <label>Project<input id="cProj" placeholder="e.g. E-commerce site"></label>
-      <label>Work started<input id="cStart" type="date" required></label>
-      <button class="pri" type="submit">Add client</button>
+<section id="auth" class="hide">
+  <div class="hero">
+    <div style="display:flex;align-items:center;gap:10px;font:600 20px 'Space Grotesk',sans-serif"><span style="width:36px;height:36px;border-radius:9px;background:#fff;color:var(--blue);display:grid;place-items:center;font-size:14px">CTR</span>Client requirement tracker</div>
+    <h1>All your project requests in one place, with the date they came in</h1>
+    <p>Send changes and new ideas for your website here instead of in chat, so nothing gets lost and both sides can see what is done.</p>
+    <div class="steps">
+      <div><b>1</b>Create an account with your name, email and a password</div>
+      <div><b>2</b>The developer approves your account</div>
+      <div><b>3</b>Log in and send requests anytime</div>
     </div>
-  </form>
+  </div>
+  <div class="authbox"><div class="authcard">
+    <div class="tabs" role="tablist"><button id="tabLogin" class="on" role="tab" aria-selected="true">Log in</button><button id="tabSignup" role="tab" aria-selected="false">Create account</button></div>
+    <form id="loginForm" style="display:grid;gap:14px" novalidate>
+      <h2 style="font-size:26px">Welcome back</h2>
+      <label>Email<input id="lEmail" type="email" autocomplete="username" required maxlength="254"></label>
+      <label>Password<input id="lPass" type="password" autocomplete="current-password" required maxlength="200"></label>
+      <p class="err" id="lErr" role="alert"></p>
+      <button class="pri" type="submit">Log in</button>
+    </form>
+    <form id="signupForm" class="hide" style="display:grid;gap:14px" novalidate>
+      <h2 style="font-size:26px">Create your account</h2>
+      <label>Full name<input id="sName" autocomplete="name" required maxlength="80"></label>
+      <label>Business or project name (optional)<input id="sCompany" autocomplete="organization" maxlength="120"></label>
+      <label>Email<input id="sEmail" type="email" autocomplete="email" required maxlength="254"></label>
+      <label>Password<input id="sPass" type="password" autocomplete="new-password" required maxlength="200"><span class="note" style="font-weight:400">At least 10 characters, with letters and numbers.</span></label>
+      <label>Confirm password<input id="sPass2" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <p class="err" id="sErr" role="alert"></p>
+      <p class="okmsg hide" id="sOk" role="status"></p>
+      <button class="pri" type="submit">Create account</button>
+    </form>
+    <div class="demo hide" id="demoBox"><b>Demo mode.</b> Data stays in this browser. Try:<span>Admin: <code>admin@demo.test</code> · <code>Admin-demo-2026</code></span><span>Client: <code>nur@demo.test</code> · <code>Client-demo-2026</code></span></div>
+  </div></div>
 </section>
 
 <style>
-.head{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
-.head div{background:var(--bg);border-radius:12px;padding:12px 14px}.head span{font-size:12px;color:var(--mut)}
-.head strong{display:block;font:600 20px "Space Grotesk",sans-serif}
-.head .w{background:var(--amb)}.head .w span,.head .w strong{color:var(--ambi)}
-.split{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-top:20px}
-.tl{flex:999 1 520px}.side{flex:1 1 280px}
+header{background:var(--blue);color:#fff}
+.bar{max-width:1240px;margin:auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;font:600 19px "Space Grotesk",sans-serif}
+.brand b{width:34px;height:34px;border-radius:8px;background:#fff;color:var(--blue);display:grid;place-items:center;font-size:13px}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:#dfe6ff;text-decoration:none;padding:10px 14px;border-radius:8px;font-size:15px}
+nav a.on{background:#fff;color:var(--blue);font-weight:500}
+.who{display:flex;align-items:center;gap:12px;font-size:14px;color:#dfe6ff}
+.who button{background:transparent;border-color:#ffffff55;color:#fff;min-height:40px}
+main{max-width:1240px;margin:auto;padding:28px 20px 60px}
+.bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0 24px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:grid;gap:4px;align-content:start;text-align:left;min-height:0;font-weight:400}
+.tile span{font-size:13px;color:var(--mut)}
+.tile strong{font:600 32px/1.1 "Space Grotesk",sans-serif}
+.tile.big{grid-column:span 2;background:var(--blue);color:#fff;border-color:var(--blue)}
+.tile.big span{color:#dbe3ff}
+.tile.warn{background:var(--amb);border-color:transparent}.tile.warn span,.tile.warn strong{color:var(--ambi)}
+@media(max-width:520px){.tile.big{grid-column:1/-1}}
+button.tile{cursor:pointer}button.tile:hover{border-color:var(--blue)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:500;background:var(--gr);white-space:nowrap}
+.chip.new{background:var(--pale);color:var(--blue)}.chip.prog{background:var(--pale);color:light-dark(#1d3aa8,#b8c6ff)}
+.chip.done{background:var(--ok);color:var(--oki)}.chip.gap{background:var(--amb);color:var(--ambi)}.chip.bad{background:light-dark(#fde8e6,#3d1512);color:var(--bad)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;font-weight:500;color:var(--mut)}
 .req{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px}
 .req.wd{border-style:dashed}.req.wd h3{text-decoration:line-through;color:var(--mut)}
 .req h3{font-size:17px}.meta{font-size:13px;color:var(--mut)}
 .ver{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
-.ver div{padding:9px 12px;border-top:1px solid var(--line)}.ver div:first-child{border-top:0}
-.ver .old{color:var(--mut);text-decoration:line-through}
-.gapline{display:flex;align-items:center;gap:10px;padding:10px 0 10px 22px}
-.gapline i{width:2px;height:26px;background:var(--line)}
-.split-bar{height:12px;border-radius:99px;display:flex;overflow:hidden;background:var(--gr);margin:8px 0}
-.kv{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:4px 0}.kv b{font-weight:600}
-</style>
-<section class="view" id="v-client">
-  <div class="card" style="margin-top:0">
-    <div class="row">
-      <label style="flex:1 1 260px">Client<select id="cSel"></select></label>
-      <button id="copyTl">Copy timeline as text</button>
-    </div>
-    <div class="head" id="chead"></div>
-  </div>
-  <div class="split">
-    <div class="tl"><h2 style="font-size:20px;margin-bottom:12px">Requirement timeline</h2><div id="tl"></div></div>
-    <aside class="side">
-      <div class="card" style="margin-top:0" id="who"></div>
-    </aside>
-  </div>
-</section>
-
-<style>
-.portal{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
-.portal form{flex:1 1 360px}.portal .list{flex:999 1 420px;display:grid;gap:12px}
-.as{background:var(--pale);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
-.as label{flex:1 1 220px}
+.ver div{padding:9px 12px;border-top:1px solid var(--line)}.ver div:first-child{border-top:0}.ver .old{color:var(--mut);text-decoration:line-through}
+.gapline{display:flex;align-items:center;gap:10px;padding:8px 0 8px 22px}.gapline i{width:2px;height:24px;background:var(--line)}
+.two{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.two>.l{flex:1 1 340px}.two>.r{flex:999 1 440px;display:grid;gap:12px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
-.edit{display:grid;gap:10px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:4px 0}.kv b{font-weight:600}
+.splitbar{height:12px;border-radius:99px;display:flex;overflow:hidden;background:var(--gr);margin:8px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;z-index:9}
 </style>
-<section class="view" id="v-portal">
-  <div class="as"><span class="note" style="color:var(--ink)">This is the page your client sees. For testing, pick who you are signed in as:</span><label><span class="note">Signed in as</span><select id="pSel"></select></label></div>
-  <div class="portal">
-    <form class="card" id="reqForm" style="margin-top:0">
-      <h1 style="font-size:28px">Send a new request</h1>
-      <p class="note">One change per request. The date and time are recorded automatically.</p>
-      <div style="display:grid;gap:12px;margin-top:12px">
-        <label>Title<input id="rTitle" required placeholder="e.g. Add bKash payment option"></label>
-        <label>What should change?<textarea id="rBody" rows="5" required placeholder="Which page, what to change, how it should look or work"></textarea></label>
-        <div class="form"><label>Type<select id="rType"><option>New feature</option><option>Change</option><option>Bug fix</option><option>Content update</option></select></label>
-        <label>Priority<select id="rPri"><option>Normal</option><option>High</option><option>Low</option></select></label></div>
-        <label>Reference link (optional)<input id="rLink" type="url" placeholder="Drive, screenshot or example site"></label>
-        <p id="rErr" class="note" style="color:#c2261b;margin:0" role="alert"></p>
-        <button class="pri" type="submit">Submit request</button>
-        <p class="note" style="margin:0">You can edit or withdraw anytime. Every edit is saved as a new version, and older versions stay visible.</p>
-      </div>
-    </form>
-    <div class="list"><div class="row"><h2 style="font-size:20px">Your requests</h2><span class="note" id="pInfo"></span></div><div id="plist" style="display:grid;gap:12px"></div></div>
-  </div>
-</section>
-
-<section class="view" id="v-log">
-  <div class="row"><div><h1 style="font-size:34px">Activity log</h1><p class="note" id="chain" style="margin:6px 0 0"></p></div>
-  <div class="btns"><button id="copyCsv">Copy as CSV for Google Sheets</button><button id="reset">Reset sample data</button></div></div>
-  <div class="card"><div class="scroll"><table class="stack" id="ltable"></table></div></div>
-  <p class="note" id="copied" role="status"></p>
-</section>
-</main>
+<div id="app" class="hide">
+  <header><div class="bar">
+    <div class="brand"><b>CTR</b><span id="brandName">Requirement tracker</span></div>
+    <nav id="nav" class="hide"><a href="#home">Overview</a><a href="#clients">Clients</a><a href="#log">Activity log</a></nav>
+    <div class="who"><span id="whoName"></span><button id="logout">Log out</button></div>
+  </div></header>
+  <main id="main" aria-live="polite"></main>
+</div>
+<div id="toast" class="toast hide" role="status"></div>
 
 <script>
 {
-const DAY=864e5, KEY='rq-ledger-v1';
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- helpers ---------- */
+const DAY=864e5;
 const $=i=>document.getElementById(i);
-const fmt=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const fmtD=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
-const days=ms=>Math.max(0,Math.floor(ms/DAY));
-const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(16).padStart(8,'0')};
-const localDate=d=>{const x=new Date(d);return new Date(x.getFullYear(),x.getMonth(),x.getDate())};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https?:\/\/[^\s<>"']+$/i.test(String(u||''))?String(u):'';
+const fmt=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const fmtD=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'Not started';
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+const store={get:k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}}};
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.add('hide'),3200)}
+const statusLabel=(s,client)=>client&&s==='New'?'Received':s;
+const chip=(s,client)=>`<span class="chip ${s==='New'?'new':s==='In progress'?'prog':s==='Done'?'done':''}">${esc(statusLabel(s,client))}</span>`;
 
-let S;
-function addEvent(ev){
-  const prev=S.events.length?S.events[S.events.length-1].hash:'00000000';
-  const e={id:S.events.length+1,ts:ev.ts??Date.now(),...ev,prev};
-  e.hash=hash(prev+JSON.stringify([e.id,e.ts,e.actor,e.type,e.client,e.req,e.data]));
-  S.events.push(e);
+/* ---------- API: real server (Apps Script) or in-browser demo ---------- */
+const LIVE=!!(window.google&&google.script&&google.script.run);
+let token=store.get('ctr-token');
+function call(action,payload={}){
+  const done=r=>{if(r&&r.ok)return r.data;if(r&&r.code==='auth'){signOut(r.error);}throw new Error(r&&r.error||'Something went wrong.')};
+  if(LIVE)return new Promise((res,rej)=>google.script.run.withSuccessHandler(r=>{try{res(done(r))}catch(e){rej(e)}}).withFailureHandler(()=>rej(new Error('Could not reach the server. Check your connection.'))).api(action,token,payload));
+  return Demo.api(action,token,payload).then(done);
 }
-function seed(){
-  S={events:[],sel:'c1',as:'c1'};
-  const now=Date.now(),d=n=>now-n*DAY;
-  const add=(ts,actor,type,client,req,data)=>addEvent({ts,actor,type,client,req,data});
-  add(d(79),'admin','client_add','c1',null,{name:'Nur Fashion House',project:'E-commerce site',start:d(79)});
-  add(d(39),'admin','client_add','c2',null,{name:'Green Leaf Clinic',project:'Booking website',start:d(39)});
-  add(d(23),'admin','client_add','c3',null,{name:'Hasan Traders',project:'WooCommerce fixes',start:d(23)});
-  add(d(77),'client','req_create','c1','r1',{title:'Set up product categories',body:'Kitchen, crockery and grocery as main categories.',type:'New feature',pri:'Normal'});
-  add(d(76),'admin','status','c1','r1',{status:'Done'});
-  add(d(30),'client','req_create','c1','r2',{title:'Fix product image size on mobile',body:'Images are cropped on small phones.',type:'Bug fix',pri:'High'});
-  add(d(27),'admin','status','c1','r2',{status:'Done'});
-  add(d(29),'client','req_create','c1','r3',{title:'Remove the blog section',body:'We do not need the blog for now.',type:'Change',pri:'Low'});
-  add(d(26),'client','req_withdraw','c1','r3',{});
-  add(d(17),'client','req_create','c1','r4',{title:'Change homepage banner',body:'Use the red winter sale banner.',type:'Content update',pri:'Normal'});
-  add(d(15),'admin','status','c1','r4',{status:'In progress'});
-  add(d(10),'client','req_edit','c1','r4',{title:'Change homepage banner',body:'Use the blue New Year banner, and add a countdown.'});
-  add(d(3),'client','req_create','c1','r5',{title:'Add bKash payment option at checkout',body:'Show it as the second option after Cash on Delivery.',type:'New feature',pri:'High'});
-  add(d(36),'client','req_create','c2','r6',{title:'Online appointment form',body:'Patients pick a doctor and a time slot.',type:'New feature',pri:'High'});
-  add(d(34),'admin','status','c2','r6',{status:'Done'});
-  add(d(32),'client','req_create','c2','r7',{title:'Add Bangla language option',body:'A switch in the top menu.',type:'New feature',pri:'Normal'});
-  add(d(4),'admin','status','c2','r7',{status:'In progress'});
-  add(d(20),'client','req_create','c3','r8',{title:'Fix checkout shipping cost',body:'Dhaka inside and outside should be different.',type:'Bug fix',pri:'High'});
-  add(d(19),'admin','status','c3','r8',{status:'Done'});
-  add(d(9),'client','req_create','c3','r9',{title:'Add invoice download for orders',body:'PDF invoice from the order page.',type:'New feature',pri:'Normal'});
-}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
-function derive(){
-  const clients={},reqs={};
-  for(const e of S.events){
-    if(e.type==='client_add')clients[e.client]={id:e.client,...e.data,reqs:[]};
-    else if(e.type==='req_create'){const r={id:e.req,client:e.client,created:e.ts,status:'New',versions:[{ts:e.ts,title:e.data.title,body:e.data.body}],...e.data};reqs[e.req]=r;clients[e.client]?.reqs.push(r)}
-    else if(e.type==='req_edit'){const r=reqs[e.req];if(r){r.versions.push({ts:e.ts,title:e.data.title,body:e.data.body});r.title=e.data.title;r.body=e.data.body;r.edited=e.ts}}
-    else if(e.type==='req_withdraw'){const r=reqs[e.req];if(r){r.withdrawn=e.ts;r.status='Withdrawn'}}
-    else if(e.type==='status'){const r=reqs[e.req];if(r&&!r.withdrawn){r.status=e.data.status;if(e.data.status==='Done')r.done=e.ts}}
+/* In-browser stand-in for Code.gs, with the same rules, so the page can be tried without a server. */
+const Demo=(()=>{
+  const KEY='ctr-demo-v2',enc=new TextEncoder();
+  const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const rnd=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
+  const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+  const pbkdf2=async(p,salt)=>{const k=await crypto.subtle.importKey('raw',enc.encode(p+'demo-pepper'),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:3000},k,256))};
+  const err=(m,code)=>({ok:false,error:m,code});
+  const sessions={},fails={},locks={};
+  let db=null;
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+  async function log(actor,type,client,req,data,ts){const prev=db.events.length?db.events[db.events.length-1].hash:'0'.repeat(64);const e={id:db.events.length+1,ts:ts??Date.now(),actor,type,client:client||'',req:req||'',data:JSON.stringify(data||{}),prev};e.hash=await sha(prev+JSON.stringify([e.id,e.ts,e.actor,e.type,e.client,e.req,e.data]));db.events.push(e)}
+  async function addUser(o){const salt=rnd(16);const u={id:'u_'+rnd(8),email:o.email,name:o.name,company:o.company||'',salt,hash:await pbkdf2(o.password,salt),role:o.role||'client',status:o.status||'pending',created:o.created||Date.now(),start:o.start||0};db.users.push(u);return u}
+  async function seed(){
+    db={users:[],events:[]};const now=Date.now(),d=n=>now-n*DAY;
+    await addUser({email:'admin@demo.test',name:'Admin',password:'Admin-demo-2026',role:'admin',status:'approved'});
+    const a=await addUser({email:'nur@demo.test',name:'Nur Fashion House',company:'E-commerce site',password:'Client-demo-2026',status:'approved',created:d(80),start:d(79)});
+    const b=await addUser({email:'greenleaf@demo.test',name:'Green Leaf Clinic',company:'Booking website',password:'Client-demo-2026',status:'approved',created:d(40),start:d(39)});
+    const c=await addUser({email:'hasan@demo.test',name:'Hasan Traders',company:'WooCommerce fixes',password:'Client-demo-2026',status:'approved',created:d(24),start:d(23)});
+    await addUser({email:'kona@demo.test',name:'Studio Kona',company:'Portfolio redesign',password:'Client-demo-2026',status:'pending',created:d(1)});
+    const L=[[a,77,'req_create','r1',{title:'Set up product categories',body:'Kitchen, crockery and grocery as the main categories.',type:'New feature',pri:'Normal'}],[a,76,'status','r1',{status:'Done'}],
+    [a,30,'req_create','r2',{title:'Fix product image size on mobile',body:'Images are cropped on small phones.',type:'Bug fix',pri:'High'}],[a,27,'status','r2',{status:'Done'}],
+    [a,29,'req_create','r3',{title:'Remove the blog section',body:'We do not need the blog for now.',type:'Change',pri:'Low'}],[a,26,'req_withdraw','r3',{}],
+    [a,17,'req_create','r4',{title:'Change homepage banner',body:'Use the red winter sale banner.',type:'Content update',pri:'Normal'}],[a,15,'status','r4',{status:'In progress'}],
+    [a,10,'req_edit','r4',{title:'Change homepage banner',body:'Use the blue New Year banner, and add a countdown.'}],
+    [a,3,'req_create','r5',{title:'Add bKash payment option at checkout',body:'Show it as the second option after Cash on Delivery.',type:'New feature',pri:'High'}],
+    [b,36,'req_create','r6',{title:'Online appointment form',body:'Patients pick a doctor and a time slot.',type:'New feature',pri:'High'}],[b,34,'status','r6',{status:'Done'}],
+    [b,32,'req_create','r7',{title:'Add Bangla language option',body:'A switch in the top menu.',type:'New feature',pri:'Normal'}],[b,4,'status','r7',{status:'In progress'}],
+    [c,20,'req_create','r8',{title:'Fix checkout shipping cost',body:'Inside and outside Dhaka should cost different amounts.',type:'Bug fix',pri:'High'}],[c,19,'status','r8',{status:'Done'}],
+    [c,9,'req_create','r9',{title:'Add invoice download for orders',body:'A PDF invoice on the order page.',type:'New feature',pri:'Normal'}]].sort((x,y)=>y[1]-x[1]);
+    for(const [u,n,t,r,data] of L)await log(t==='status'?'admin':u.id,t,u.id,r,data,d(n));
+    save();
   }
-  for(const c of Object.values(clients)){
-    c.reqs.sort((a,b)=>a.created-b.created);
-    c.reqs.forEach((r,i)=>r.gap=i?days(r.created-c.reqs[i-1].created):null);
-    const g=c.reqs.filter(r=>r.gap!==null).map(r=>r.gap);
-    c.avg=g.length?g.reduce((a,b)=>a+b,0)/g.length:0;c.max=g.length?Math.max(...g):0;c.sumGap=g.reduce((a,b)=>a+b,0);
-    c.running=days(localDate(Date.now())-localDate(c.start));
-    c.last=c.reqs.length?c.reqs[c.reqs.length-1].created:null;
-    const dn=c.reqs.filter(r=>r.done);c.turn=dn.length?dn.reduce((a,r)=>a+(r.done-r.created),0)/dn.length/DAY:0;
-  }
-  return {clients,reqs};
-}
-const chip=s=>`<span class="chip ${s==='New'?'new':s==='In progress'?'prog':s==='Done'?'done':''}">${esc(s)}</span>`;
+  async function ready(){if(db)return;try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.users&&s.events)db=s}catch(e){}if(!db)await seed()}
+  const pub=u=>({id:u.id,name:u.name,email:u.email,company:u.company,role:u.role,start:u.start||0});
+  function derive(){const reqs={};const events=db.events.map(e=>({...e,data:JSON.parse(e.data)}));for(const e of events){const r=reqs[e.req];if(e.type==='req_create')reqs[e.req]={id:e.req,client:e.client,created:e.ts,status:'New',title:e.data.title,body:e.data.body,type:e.data.type,pri:e.data.pri,link:e.data.link||'',versions:[{ts:e.ts,title:e.data.title,body:e.data.body}]};else if(!r)continue;else if(e.type==='req_edit'){r.versions.push({ts:e.ts,title:e.data.title,body:e.data.body});r.title=e.data.title;r.body=e.data.body;r.edited=e.ts}else if(e.type==='req_withdraw'){r.withdrawn=e.ts;r.status='Withdrawn'}else if(e.type==='status'&&!r.withdrawn){r.status=e.data.status;r.done=e.data.status==='Done'?e.ts:null}}return{events,reqs}}
+  function reqsFor(uid,D=derive()){const l=Object.values(D.reqs).filter(r=>r.client===uid).sort((a,b)=>a.created-b.created);l.forEach((r,i)=>r.gap=i?Math.floor((r.created-l[i-1].created)/DAY):null);return l}
+  const statsOf=rs=>{const c=s=>rs.filter(r=>r.status===s).length;return{total:rs.length,done:c('Done'),progress:c('In progress'),waiting:c('New'),withdrawn:c('Withdrawn')}};
+  function summary(u,D){const rs=reqsFor(u.id,D),g=rs.filter(r=>r.gap!==null).map(r=>r.gap),dn=rs.filter(r=>r.done);return{id:u.id,name:u.name,email:u.email,company:u.company,status:u.status,start:u.start||0,running:u.start?Math.floor((Date.now()-u.start)/DAY):0,stats:statsOf(rs),avg:g.length?g.reduce((a,b)=>a+b,0)/g.length:0,max:g.length?Math.max(...g):0,sumGap:g.reduce((a,b)=>a+b,0),turn:dn.length?dn.reduce((a,r)=>a+(r.done-r.created),0)/dn.length/DAY:0,last:rs.length?rs[rs.length-1].created:0}}
+  const clean=(v,n)=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,'').trim().slice(0,n);
+  const email=e=>{e=String(e||'').trim().toLowerCase();return e.length<=254&&/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/.test(e)?e:''};
+  const passOk=p=>typeof p==='string'&&p.length>=10&&p.length<=200&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+  const one=(v,l)=>l.includes(v)?v:l[0];
+  const pub_actions={
+    async signup(p){const name=clean(p.name,80),em=email(p.email);if(!name)return err('Enter your name.');if(!em)return err('Enter a valid email address.');if(!passOk(p.password))return err('Use at least 10 characters with letters and numbers.');if(!db.users.find(u=>u.email===em)){const u=await addUser({email:em,name,company:clean(p.company,120),password:p.password});await log('system','signup',u.id,'',{name})}save();return{message:'Thanks. Your account is waiting for approval. You can log in once it is approved.'}},
+    async login(p){const em=email(p.email),k=em||'-';if(locks[k]>Date.now())return err('Too many wrong attempts. Try again in 15 minutes.','locked');const u=db.users.find(x=>x.email===em);const h=await pbkdf2(String(p.password||''),u?u.salt:'00');if(!u||h!==u.hash){fails[k]=(fails[k]||0)+1;if(fails[k]>=5){locks[k]=Date.now()+15*60e3;fails[k]=0}return err('Email or password is wrong.')}fails[k]=0;if(u.status==='pending')return err('Your account is waiting for approval.','pending');if(u.status!=='approved')return err('This account cannot log in. Contact the developer.','blocked');const t=rnd(32);sessions[await sha(t)]={uid:u.id,created:Date.now(),last:Date.now()};try{sessionStorage.setItem('ctr-demo-sess',JSON.stringify(sessions))}catch(e){}await log(u.id,'login',u.role==='client'?u.id:'','',{});save();return{token:t,user:pub(u)}}
+  };
+  const client_actions={
+    me:s=>pub(s.user),logout:async s=>{delete sessions[s.key];return true},
+    clientHome:s=>{const rs=reqsFor(s.user.id);return{user:pub(s.user),stats:statsOf(rs),requests:rs.reverse()}},
+    async submitRequest(s,p){const title=clean(p.title,140),body=clean(p.body,4000);if(!title||!body)return err('Add a title and a description.');const id='r_'+rnd(6);await log(s.user.id,'req_create',s.user.id,id,{title,body,type:one(p.type,['New feature','Change','Bug fix','Content update']),pri:one(p.pri,['Normal','High','Low']),link:safeUrl(clean(p.link,500))});save();return{id}},
+    async editRequest(s,p){const r=reqsFor(s.user.id).find(x=>x.id===String(p.id));const title=clean(p.title,140),body=clean(p.body,4000);if(!r)return err('Request not found.');if(!title||!body)return err('Add a title and a description.');if(r.withdrawn||r.status==='Done')return err('This request can no longer be edited.');await log(s.user.id,'req_edit',s.user.id,r.id,{title,body});save();return true},
+    async withdrawRequest(s,p){const r=reqsFor(s.user.id).find(x=>x.id===String(p.id));if(!r)return err('Request not found.');if(r.withdrawn||r.status==='Done')return err('This request can no longer be withdrawn.');await log(s.user.id,'req_withdraw',s.user.id,r.id,{});save();return true}
+  };
+  async function setUser(s,id,status,from){const u=db.users.find(x=>x.id===String(id)&&x.role==='client');if(!u)return err('Client not found.');if(!from.includes(u.status))return err('That change is not possible now.');u.status=status;if(status==='approved'&&!u.start)u.start=Date.now();await log(s.user.id,'client_'+status,u.id,'',{});save();return true}
+  const admin_actions={
+    me:client_actions.me,logout:client_actions.logout,
+    adminHome(){const cl=db.users.filter(u=>u.role==='client'),D=derive(),all=Object.values(D.reqs),wk=Date.now()-7*DAY,nm=Object.fromEntries(db.users.map(u=>[u.id,u.name]));return{clients:{approved:cl.filter(u=>u.status==='approved').length,pending:cl.filter(u=>u.status==='pending').length,blocked:cl.filter(u=>u.status==='blocked').length},stats:{newWeek:all.filter(r=>r.created>wk).length,progress:all.filter(r=>r.status==='In progress').length,waiting:all.filter(r=>r.status==='New').length,editsWeek:D.events.filter(e=>e.type==='req_edit'&&e.ts>wk).length},latest:all.sort((a,b)=>b.created-a.created).slice(0,8).map(r=>({id:r.id,client:r.client,clientName:nm[r.client]||'',title:r.title,created:r.created,status:r.status}))}},
+    adminClients(){const cl=db.users.filter(u=>u.role==='client'),D=derive();return{pending:cl.filter(u=>u.status==='pending').map(u=>({id:u.id,name:u.name,email:u.email,company:u.company,created:u.created})),clients:cl.filter(u=>u.status!=='pending'&&u.status!=='rejected').map(u=>summary(u,D))}},
+    approveClient:(s,p)=>setUser(s,p.id,'approved',['pending','blocked']),rejectClient:(s,p)=>setUser(s,p.id,'rejected',['pending']),blockClient:(s,p)=>setUser(s,p.id,'blocked',['approved']),unblockClient:(s,p)=>setUser(s,p.id,'approved',['blocked']),
+    adminClient(s,p){const u=db.users.find(x=>x.id===String(p.id)&&x.role==='client');if(!u)return err('Client not found.');const D=derive();return{client:summary(u,D),requests:reqsFor(u.id,D).reverse()}},
+    async setStatus(s,p){const D=derive(),r=D.reqs[String(p.id)];if(!r||r.withdrawn)return err('Request not found.');await log(s.user.id,'status',r.client,r.id,{status:one(p.status,['New','In progress','Done'])});save();return true},
+    async activityLog(){let ok=true,prev='0'.repeat(64);for(const e of db.events){if(e.prev!==prev||await sha(e.prev+JSON.stringify([e.id,e.ts,e.actor,e.type,e.client,e.req,e.data]))!==e.hash){ok=false;break}prev=e.hash}const nm=Object.fromEntries(db.users.map(u=>[u.id,u.name]));return{ok,total:db.events.length,events:db.events.slice(-300).reverse().map(e=>{const d=JSON.parse(e.data);return{id:e.id,ts:e.ts,actor:nm[e.actor]||e.actor,type:e.type,client:nm[e.client]||'',title:d.title||d.name||d.status||'',hash:e.hash.slice(0,12)}})}}
+  };
+  try{Object.assign(sessions,JSON.parse(sessionStorage.getItem('ctr-demo-sess'))||{})}catch(e){}
+  return{async api(action,tok,payload){
+    await ready();
+    try{
+      if(Object.hasOwn(pub_actions,action)){const r=await pub_actions[action](payload);return r&&r.ok===false?r:{ok:true,data:r}}
+      if(typeof tok!=='string'||!/^[0-9a-f]{64}$/.test(tok))return err('Please log in.','auth');
+      const key=await sha(tok),s=sessions[key],now=Date.now();
+      if(!s||now-s.last>30*60e3||now-s.created>6*3600e3){delete sessions[key];return err('Your session ended. Please log in again.','auth')}
+      const user=db.users.find(u=>u.id===s.uid);if(!user||user.status!=='approved')return err('This account cannot log in.','auth');
+      s.last=now;try{sessionStorage.setItem('ctr-demo-sess',JSON.stringify(sessions))}catch(e){}
+      const table=user.role==='admin'?admin_actions:client_actions;if(!Object.hasOwn(table,action))return err('Not allowed.');
+      const r=await table[action]({key,user},payload||{});return r&&r.ok===false?r:{ok:true,data:r};
+    }catch(e){console.error(e);return err('Something went wrong. Please try again.')}
+  },reset:async()=>{await seed()}};
+})();
 
-function renderDash(D){
-  const cs=Object.values(D.clients),rs=Object.values(D.reqs),wk=Date.now()-7*DAY;
-  const st=[['Active clients',cs.length],['New requests this week',rs.filter(r=>r.created>wk).length],['In progress',rs.filter(r=>r.status==='In progress').length],['Not started yet',rs.filter(r=>r.status==='New').length,1],['Client edits this week',S.events.filter(e=>e.type==='req_edit'&&e.ts>wk).length,1]];
-  $('stats').innerHTML=st.map(([l,v,w])=>`<div class="stat ${w&&v?'warn':''}"><span>${l}</span><strong>${v}</strong></div>`).join('');
-  $('ctable').innerHTML=`<thead><tr><th>Client</th><th>Started</th><th>Running for</th><th>Requests</th><th>Avg gap</th><th>Last request</th><th>Open</th></tr></thead><tbody>${cs.map(c=>`<tr><td><a href="#client" data-c="${esc(c.id)}">${esc(c.name)}</a><div class="note">${esc(c.project)}</div></td><td>${fmtD(c.start)}</td><td>${c.running} days</td><td>${c.reqs.length}</td><td><span class="chip ${c.avg>=5?'gap':''}">${c.avg.toFixed(1)} days</span></td><td>${c.last?fmtD(c.last):'None yet'}</td><td>${c.reqs.filter(r=>r.status==='New'||r.status==='In progress').length}</td></tr>`).join('')}</tbody>`;
-}
-function opts(D,sel){return Object.values(D.clients).map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')}
+/* ---------- auth screen ---------- */
+let me=null,view='home',sel=null,editing=null;
+function showAuth(msg){$('app').classList.add('hide');$('auth').classList.remove('hide');$('demoBox').classList.toggle('hide',LIVE);if(msg)$('lErr').textContent=msg}
+function signOut(msg){token=null;me=null;store.set('ctr-token',null);showAuth(msg)}
+function setTab(signup){$('loginForm').classList.toggle('hide',signup);$('signupForm').classList.toggle('hide',!signup);$('tabLogin').classList.toggle('on',!signup);$('tabSignup').classList.toggle('on',signup);$('tabLogin').setAttribute('aria-selected',!signup);$('tabSignup').setAttribute('aria-selected',signup)}
+$('tabLogin').onclick=()=>setTab(false);$('tabSignup').onclick=()=>setTab(true);
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter||e.target.querySelector('button');$('lErr').textContent='';if(!$('lEmail').value||!$('lPass').value){$('lErr').textContent='Enter your email and password.';return}b.disabled=true;try{const r=await call('login',{email:$('lEmail').value,password:$('lPass').value});token=r.token;store.set('ctr-token',token);$('lPass').value='';await enter(r.user)}catch(x){$('lErr').textContent=x.message}finally{b.disabled=false}});
+$('signupForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');$('sErr').textContent='';$('sOk').classList.add('hide');const p=$('sPass').value;if(!$('sName').value.trim()){$('sErr').textContent='Enter your name.';return}if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test($('sEmail').value.trim())){$('sErr').textContent='Enter a valid email address.';return}if(p.length<10||!/[A-Za-z]/.test(p)||!/\d/.test(p)){$('sErr').textContent='Use at least 10 characters with letters and numbers.';return}if(p!==$('sPass2').value){$('sErr').textContent='The two passwords are different.';return}b.disabled=true;try{const r=await call('signup',{name:$('sName').value,company:$('sCompany').value,email:$('sEmail').value,password:p});e.target.reset();$('sOk').textContent=r.message;$('sOk').classList.remove('hide')}catch(x){$('sErr').textContent=x.message}finally{b.disabled=false}});
+['lEmail','lPass'].forEach(i=>$(i).addEventListener('input',()=>$('lErr').textContent=''));
+['sName','sEmail','sPass','sPass2'].forEach(i=>$(i).addEventListener('input',()=>$('sErr').textContent=''));
 
-function renderClient(D){
-  const c=D.clients[S.sel]||Object.values(D.clients)[0];if(!c)return;S.sel=c.id;
-  $('cSel').innerHTML=opts(D,c.id);
-  $('chead').innerHTML=[['Work started',fmtD(c.start)],['Running for',c.running+' days'],['Requests',c.reqs.length],['Avg gap between requests',c.avg.toFixed(1)+' days',1],['Longest gap',c.max+' days',1]].map(([l,v,w])=>`<div class="${w?'w':''}"><span>${l}</span><strong>${v}</strong></div>`).join('');
-  const list=[...c.reqs].reverse();
-  $('tl').innerHTML=list.length?list.map((r,i)=>{
-    const ver=r.versions.length>1?`<div class="ver">${r.versions.map((v,j)=>`<div class="${j<r.versions.length-1?'old':''}"><b>v${j+1} · ${fmtD(v.ts)}</b> — ${esc(v.body)}</div>`).join('')}</div>`:`<p style="margin:0">${esc(r.body)}</p>`;
-    const ctl=r.withdrawn?`<span class="note">Withdrawn by client on ${fmtD(r.withdrawn)}. Kept, not deleted.</span>`:`<label style="display:flex;align-items:center;gap:8px;font-weight:400" class="note">Work status<select data-st="${esc(r.id)}" style="width:auto">${['New','In progress','Done'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></label>`;
-    const gap=r.gap!==null?`<div class="gapline"><i></i><span class="chip ${r.gap>=5?'gap':''}">${r.gap} day${r.gap===1?'':'s'} after the previous request</span></div>`:'';
-    return `<article class="req ${r.withdrawn?'wd':''}"><div class="row"><span class="meta">${esc(r.id.toUpperCase())} · ${fmt(r.created)}${r.edited?` · <b style="color:var(--ambi)">edited by client ${fmtD(r.edited)}</b>`:''}</span>${chip(r.status)}</div><h3>${esc(r.title)}</h3>${ver}<div class="meta">${esc(r.type)} · ${esc(r.pri)} priority${r.link?` · <a href="${esc(r.link)}">reference</a>`:''}</div>${ctl}</article>${gap}`;
-  }).join(''):'<p class="note">No requests yet. Send this client the portal page.</p>';
-  const tot=c.sumGap+c.turn*c.reqs.filter(r=>r.done).length||1,cp=Math.round(c.sumGap/tot*100);
-  $('who').innerHTML=`<h2 style="font-size:18px;margin-bottom:8px">Who waited on whom</h2>
-  <div class="kv"><span>Days between client requests</span><b style="color:var(--ambi)">${c.sumGap} days</b></div>
+async function enter(user){
+  me=user;$('auth').classList.add('hide');$('app').classList.remove('hide');
+  $('whoName').textContent=user.name;
+  $('nav').classList.toggle('hide',user.role!=='admin');
+  $('brandName').textContent=user.role==='admin'?'Requirement tracker':(user.company||'Project requests');
+  if(user.role==='admin'&&!['home','clients','client','log'].includes(location.hash.slice(1)))location.hash='home';
+  await render();
+}
+$('logout').onclick=async()=>{try{await call('logout')}catch(e){}signOut('')};
+
+/* idle logout after 30 minutes */
+let lastAct=Date.now();['pointerdown','keydown'].forEach(x=>addEventListener(x,()=>lastAct=Date.now(),true));
+setInterval(()=>{if(me&&Date.now()-lastAct>30*60e3)signOut('You were logged out after 30 minutes without activity.')},60e3);
+
+/* ---------- rendering ---------- */
+async function render(){
+  if(!me)return;
+  const m=$('main');
+  try{
+    if(me.role==='client'){m.innerHTML=clientPage(await call('clientHome'));return}
+    view=location.hash.slice(1)||'home';
+    document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+(view==='client'?'clients':view)));
+    if(view==='clients')m.innerHTML=clientsPage(await call('adminClients'));
+    else if(view==='client'&&sel)m.innerHTML=clientDetail(await call('adminClient',{id:sel}));
+    else if(view==='log')m.innerHTML=logPage(await call('activityLog'));
+    else m.innerHTML=homePage(await call('adminHome'));
+  }catch(e){if(me)m.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+
+function reqCard(r,mode){
+  const vers=r.versions.length>1?`<div class="ver">${r.versions.map((v,j)=>`<div class="${j<r.versions.length-1?'old':''}"><b>v${j+1} · ${fmtD(v.ts)}</b> — ${esc(v.body)}</div>`).join('')}</div>`:`<p style="margin:0;white-space:pre-line">${esc(r.body)}</p>`;
+  const link=safeUrl(r.link)?` · <a href="${esc(r.link)}" rel="noopener noreferrer" target="_blank">reference link</a>`:'';
+  let ctl='';
+  if(mode==='client'&&!r.withdrawn&&r.status!=='Done')ctl=editing===r.id?`<form class="edit" data-edit="${esc(r.id)}" style="display:grid;gap:10px"><label>Title<input name="title" maxlength="140" value="${esc(r.title)}"></label><label>What should change?<textarea name="body" rows="4" maxlength="4000">${esc(r.body)}</textarea></label><div class="btns"><button class="pri" type="submit">Save as new version</button><button type="button" data-cancel="1">Cancel</button></div></form>`:`<div class="btns"><button data-ed="${esc(r.id)}">Edit</button><button data-wd="${esc(r.id)}">Withdraw</button></div>`;
+  if(mode==='admin')ctl=r.withdrawn?`<span class="note">Withdrawn by the client on ${fmtD(r.withdrawn)}. Kept, not deleted.</span>`:`<label class="note" style="display:flex;align-items:center;gap:8px;font-weight:400">Work status<select data-st="${esc(r.id)}" style="width:auto">${['New','In progress','Done'].map(s=>`<option value="${s}" ${s===r.status?'selected':''}>${s==='New'?'Not started':s}</option>`).join('')}</select></label>`;
+  return `<article class="req ${r.withdrawn?'wd':''}"><div class="row"><span class="meta">Sent ${fmt(r.created)}${r.edited?` · <b style="color:var(--ambi)">edited ${fmtD(r.edited)}</b>`:''}</span>${chip(r.status,mode==='client')}</div><h3>${esc(r.title)}</h3>${vers}<div class="meta">${esc(r.type)} · ${esc(r.pri)} priority${link}</div>${ctl}</article>`;
+}
+
+function clientPage(d){
+  const s=d.stats,u=d.user,days=u.start?Math.floor((Date.now()-u.start)/DAY):0;
+  return `<h1 style="font-size:clamp(28px,4vw,40px)">Hi ${esc(u.name)}</h1><p class="note" style="margin:6px 0 0">Send each change as its own request. You can see the status of everything you sent below.</p>
+  <div class="bento">
+    <div class="tile big"><span>Working together since</span><strong>${fmtD(u.start)}</strong><span>${plural(days,'day')}</span></div>
+    <div class="tile"><span>Requests sent</span><strong>${s.total}</strong></div>
+    <div class="tile"><span>Done</span><strong style="color:var(--oki)">${s.done}</strong></div>
+    <div class="tile"><span>In progress</span><strong>${s.progress}</strong></div>
+    <div class="tile"><span>Received, not started</span><strong>${s.waiting}</strong></div>
+  </div>
+  <div class="two">
+    <form class="card l" id="reqForm" novalidate style="display:grid;gap:12px">
+      <h2 style="font-size:22px">Send a new request</h2>
+      <label>Title<input id="rTitle" maxlength="140" placeholder="e.g. Add bKash payment option"></label>
+      <label>What should change?<textarea id="rBody" rows="5" maxlength="4000" placeholder="Which page, what to change, and how it should look or work"></textarea></label>
+      <div class="btns" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><label>Type<select id="rType"><option>New feature</option><option>Change</option><option>Bug fix</option><option>Content update</option></select></label><label>Priority<select id="rPri"><option>Normal</option><option>High</option><option>Low</option></select></label></div>
+      <label>Reference link (optional)<input id="rLink" type="url" maxlength="500" placeholder="https://"></label>
+      <p class="err" id="rErr" role="alert"></p>
+      <button class="pri" type="submit">Send request</button>
+      <p class="note" style="margin:0">The date and time are recorded automatically. Edits are saved as a new version, and older versions stay visible.</p>
+    </form>
+    <div class="r"><h2 style="font-size:22px">Your requests</h2>${d.requests.length?d.requests.map(r=>reqCard(r,'client')).join(''):'<p class="note">Nothing sent yet. Your first request will appear here.</p>'}</div>
+  </div>`;
+}
+
+function homePage(d){
+  const c=d.clients,s=d.stats;
+  return `<h1 style="font-size:clamp(28px,4vw,40px)">Overview</h1>
+  <div class="bento">
+    <button class="tile big" data-go="clients"><span>Clients</span><strong>${c.approved} active</strong><span>${c.pending?`${plural(c.pending,'new sign-up')} waiting for your approval`:'No sign-ups waiting'}${c.blocked?` · ${c.blocked} blocked`:''}</span><span style="color:#fff;font-weight:500;margin-top:6px">Manage clients →</span></button>
+    <div class="tile"><span>New requests this week</span><strong>${s.newWeek}</strong></div>
+    <div class="tile"><span>In progress</span><strong>${s.progress}</strong></div>
+    <div class="tile ${s.waiting?'warn':''}"><span>Not started yet</span><strong>${s.waiting}</strong></div>
+    <div class="tile ${s.editsWeek?'warn':''}"><span>Client edits this week</span><strong>${s.editsWeek}</strong></div>
+  </div>
+  <div class="card"><h2 style="font-size:20px;margin-bottom:6px">Latest requests</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Request</th><th>Client</th><th>Sent</th><th>Status</th></tr></thead><tbody>${d.latest.map(r=>`<tr><td>${esc(r.title)}</td><td><button class="link" data-open="${esc(r.client)}">${esc(r.clientName)}</button></td><td>${fmt(r.created)}</td><td>${chip(r.status)}</td></tr>`).join('')||'<tr><td>No requests yet</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div></div>`;
+}
+
+function clientsPage(d){
+  return `<h1 style="font-size:clamp(28px,4vw,40px)">Clients</h1><p class="note" style="margin:6px 0 18px">Approve new sign-ups here. Open a client to see every request they sent and how many days passed between them.</p>
+  <div class="card" style="margin-bottom:18px"><h2 style="font-size:20px;margin-bottom:10px">Waiting for approval (${d.pending.length})</h2>
+  ${d.pending.length?`<div style="display:grid;gap:10px">${d.pending.map(p=>`<div class="row" style="border:1px solid var(--line);border-radius:12px;padding:12px 14px"><div><b style="font-weight:600">${esc(p.name)}</b><div class="note">${esc(p.email)}${p.company?' · '+esc(p.company):''} · signed up ${fmt(p.created)}</div></div><div class="btns"><button class="pri" data-act="approveClient" data-id="${esc(p.id)}">Approve</button><button data-act="rejectClient" data-id="${esc(p.id)}">Reject</button></div></div>`).join('')}</div>`:'<p class="note" style="margin:0">No one is waiting.</p>'}</div>
+  <div class="card"><h2 style="font-size:20px;margin-bottom:6px">All clients</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Client</th><th>Working since</th><th>Days</th><th>Requests</th><th>Open</th><th>Avg gap</th><th>Status</th><th><br></th></tr></thead><tbody>${d.clients.map(c=>`<tr><td><button class="link" data-open="${esc(c.id)}">${esc(c.name)}</button><div class="note">${esc(c.email)}</div></td><td>${fmtD(c.start)}</td><td>${c.running}</td><td>${c.stats.total}</td><td>${c.stats.progress+c.stats.waiting}</td><td><span class="chip ${c.avg>=5?'gap':''}">${c.avg.toFixed(1)} days</span></td><td>${c.status==='approved'?'<span class="chip done">Active</span>':'<span class="chip bad">Blocked</span>'}</td><td>${c.status==='approved'?`<button data-act="blockClient" data-id="${esc(c.id)}">Block</button>`:`<button data-act="unblockClient" data-id="${esc(c.id)}">Unblock</button>`}</td></tr>`).join('')||'<tr><td>No clients yet</td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div></div>`;
+}
+
+function clientDetail(d){
+  const c=d.client,list=d.requests,tot=(c.sumGap+c.turn*c.stats.done)||1,cp=Math.round(c.sumGap/tot*100);
+  const items=list.map((r,i)=>{const gap=r.gap!==null?`<div class="gapline"><i></i><span class="chip ${r.gap>=5?'gap':''}">${plural(r.gap,'day')} after the previous request</span></div>`:'';return reqCard(r,'admin')+gap}).join('');
+  return `<button class="link" data-go="clients">← All clients</button>
+  <div class="row" style="margin-top:12px"><div><h1 style="font-size:clamp(28px,4vw,40px)">${esc(c.name)}</h1><p class="note" style="margin:6px 0 0">${esc(c.email)}${c.company?' · '+esc(c.company):''}. Every request this client sent, newest first, with the days between them.</p></div><button id="copyTl">Copy history as text</button></div>
+  <div class="bento">
+    <div class="tile"><span>Working since</span><strong style="font-size:22px">${fmtD(c.start)}</strong></div>
+    <div class="tile"><span>Running for</span><strong>${plural(c.running,'day')}</strong></div>
+    <div class="tile"><span>Requests</span><strong>${c.stats.total}</strong></div>
+    <div class="tile warn"><span>Avg gap between requests</span><strong>${c.avg.toFixed(1)} days</strong></div>
+    <div class="tile warn"><span>Longest gap</span><strong>${plural(c.max,'day')}</strong></div>
+  </div>
+  <div class="two"><div class="r" style="flex:999 1 520px;display:block">${items||'<p class="note">No requests yet.</p>'}</div>
+  <aside class="l card" style="flex:1 1 280px"><h2 style="font-size:18px;margin-bottom:8px">Who waited on whom</h2>
+  <div class="kv"><span>Days between client requests</span><b style="color:var(--ambi)">${plural(c.sumGap,'day')}</b></div>
   <div class="kv"><span>Your average finish time</span><b>${c.turn.toFixed(1)} days</b></div>
-  <div class="split-bar"><div style="width:${cp}%;background:#e08a00"></div><div style="width:${100-cp}%;background:var(--blue)"></div></div>
-  <div class="note">Orange: time the client took between requests (${cp}%). Blue: time you took to finish.</div>`;
+  <div class="splitbar"><div style="width:${cp}%;background:#e08a00"></div><div style="width:${100-cp}%;background:var(--blue)"></div></div>
+  <p class="note" style="margin:0">Orange is time the client took between requests (${cp}%). Blue is time you took to finish.</p></aside></div>`;
 }
 
-function renderPortal(D){
-  const c=D.clients[S.as]||Object.values(D.clients)[0];if(!c)return;S.as=c.id;
-  $('pSel').innerHTML=opts(D,c.id);
-  $('pInfo').textContent=`Project started ${fmtD(c.start)} · ${c.reqs.length} requests`;
-  const lbl=r=>r.status==='New'?'Received':r.status;
-  $('plist').innerHTML=[...c.reqs].reverse().map(r=>`<article class="req ${r.withdrawn?'wd':''}" data-r="${esc(r.id)}"><div class="row"><span class="meta">${esc(r.id.toUpperCase())} · ${fmt(r.created)}${r.edited?' · edited':''}</span>${chip(lbl(r))}</div><h3>${esc(r.title)}</h3>${r.versions.length>1?`<details><summary class="note">See ${r.versions.length} versions</summary><div class="ver" style="margin-top:8px">${r.versions.map((v,j)=>`<div><b>v${j+1} · ${fmt(v.ts)}</b> — ${esc(v.body)}</div>`).join('')}</div></details>`:`<p style="margin:0">${esc(r.body)}</p>`}${r.withdrawn||r.status==='Done'?'':`<div class="btns"><button data-ed="${esc(r.id)}">Edit</button><button data-wd="${esc(r.id)}">Withdraw</button></div>`}</article>`).join('')||'<p class="note">No requests yet.</p>';
+function logPage(d){
+  const what={signup:'Signed up',login:'Logged in',client_approved:'Client approved',client_rejected:'Sign-up rejected',client_blocked:'Client blocked',req_create:'Request sent',req_edit:'Request edited',req_withdraw:'Request withdrawn',status:'Status changed'};
+  return `<div class="row"><div><h1 style="font-size:clamp(28px,4vw,40px)">Activity log</h1><p class="note" style="margin:6px 0 0">Every action is a new line. Nothing is changed or deleted. ${d.total} events · record check: <b style="color:${d.ok?'var(--oki)':'var(--bad)'}">${d.ok?'nothing has been altered':'a record was altered'}</b></p></div>${LIVE?'':'<button id="resetDemo">Reset demo data</button>'}</div>
+  <div class="card" style="margin-top:18px"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Time</th><th>Who</th><th>What</th><th>Client</th><th>Details</th></tr></thead><tbody>${d.events.map(e=>`<tr><td>${e.id}</td><td>${fmt(e.ts)}</td><td>${esc(e.actor)}</td><td>${esc(what[e.type]||e.type)}</td><td>${esc(e.client)}</td><td>${esc(e.title)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-function renderLog(D){
-  let ok=true,p='00000000';
-  for(const e of S.events){const h=hash(e.prev+JSON.stringify([e.id,e.ts,e.actor,e.type,e.client,e.req,e.data]));if(e.prev!==p||h!==e.hash){ok=false;break}p=e.hash}
-  $('chain').innerHTML=`${S.events.length} events · chain check: <b style="color:${ok?'var(--oki)':'#c2261b'}">${ok?'intact':'broken, something was changed'}</b>`;
-  const what=e=>({client_add:'Client added',req_create:'Request submitted',req_edit:'Request edited',req_withdraw:'Request withdrawn',status:'Status → '+(e.data.status||'')})[e.type];
-  $('ltable').innerHTML=`<thead><tr><th>#</th><th>Time</th><th>By</th><th>Client</th><th>What</th><th>Details</th><th>Hash</th></tr></thead><tbody>${[...S.events].reverse().map(e=>`<tr><td>${e.id}</td><td>${fmt(e.ts)}</td><td>${e.actor}</td><td>${esc(D.clients[e.client]?.name)}</td><td>${what(e)}</td><td>${esc(e.data.title||e.data.name||'')}</td><td><code>${e.hash}</code></td></tr>`).join('')}</tbody>`;
-}
-
-function render(){
-  const D=derive(),v=(location.hash||'#dashboard').slice(1);
-  const view=['dashboard','client','portal','log'].includes(v)?v:'dashboard';
-  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+view));
-  renderDash(D);renderClient(D);renderPortal(D);renderLog(D);save();
-}
-
-function nextReq(){return 'r'+(Object.keys(derive().reqs).length+1+Math.floor(Math.random()*0))}
-function editDialog(id){
-  const r=derive().reqs[id],a=document.querySelector(`[data-r="${id}"]`);if(!r||!a)return;
-  a.insertAdjacentHTML('beforeend',`<div class="edit"><label>Title<input id="eT-${id}" value="${esc(r.title)}"></label><label>What should change?<textarea id="eB-${id}" rows="4">${esc(r.body)}</textarea></label><div class="btns"><button class="pri" data-sv="${id}">Save as new version</button><button data-cx="1">Cancel</button></div></div>`);
-  a.querySelector('[data-ed]').disabled=true;
-}
-
-document.addEventListener('click',e=>{
-  const t=e.target.closest('button,a');if(!t)return;
-  if(t.dataset.c){S.sel=t.dataset.c}
-  if(t.dataset.ed)editDialog(t.dataset.ed);
-  if(t.dataset.cx)render();
-  if(t.dataset.sv){const id=t.dataset.sv,ti=$('eT-'+id).value.trim(),b=$('eB-'+id).value.trim();if(ti&&b){addEvent({actor:'client',type:'req_edit',client:S.as,req:id,data:{title:ti,body:b}});render()}}
-  if(t.dataset.wd){addEvent({actor:'client',type:'req_withdraw',client:S.as,req:t.dataset.wd,data:{}});render()}
-  if(t.id==='reset'){seed();render()}
-  if(t.id==='copyCsv'){const D=derive(),q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const csv=['id,timestamp,actor,client,type,request,data,prev_hash,hash',...S.events.map(e=>[e.id,new Date(e.ts).toISOString(),e.actor,D.clients[e.client]?.name,e.type,e.req,JSON.stringify(e.data),e.prev,e.hash].map(q).join(','))].join('\n');navigator.clipboard.writeText(csv).then(()=>$('copied').textContent='Copied. Paste it into the Events tab of your Google Sheet.',()=>$('copied').textContent='Copy was blocked by the browser.')}
-  if(t.id==='copyTl'){const D=derive(),c=D.clients[S.sel];const txt=[`${c.name} — work started ${fmtD(c.start)}, running ${c.running} days`,...c.reqs.map(r=>`${fmt(r.created)} · ${r.title} · ${r.status}${r.gap!==null?` · ${r.gap} days after previous request`:''}`)].join('\n');navigator.clipboard.writeText(txt).then(()=>t.textContent='Copied',()=>t.textContent='Copy blocked')}
+/* ---------- events ---------- */
+async function act(fn,payload,okMsg){try{await call(fn,payload);if(okMsg)toast(okMsg);await render()}catch(e){toast(e.message)}}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button,a');if(!t||!me)return;
+  if(t.dataset.go){location.hash=t.dataset.go;return}
+  if(t.dataset.open){sel=t.dataset.open;location.hash==='#client'?render():location.hash='client';return}
+  if(t.dataset.act){t.disabled=true;const m={approveClient:'Client approved. They can log in now.',rejectClient:'Sign-up rejected.',blockClient:'Client blocked and logged out.',unblockClient:'Client unblocked.'};await act(t.dataset.act,{id:t.dataset.id},m[t.dataset.act]);return}
+  if(t.dataset.ed){editing=t.dataset.ed;render();return}
+  if(t.dataset.cancel){editing=null;render();return}
+  if(t.dataset.wd){t.disabled=true;await act('withdrawRequest',{id:t.dataset.wd},'Request withdrawn. It stays in the history.');return}
+  if(t.id==='resetDemo'){await Demo.reset();signOut('Demo data was reset. Log in again.');return}
+  if(t.id==='copyTl'){const d=await call('adminClient',{id:sel}),c=d.client;const txt=[`${c.name} — working since ${fmtD(c.start)}, ${c.running} days`,...d.requests.slice().reverse().map(r=>`${fmt(r.created)} · ${r.title} · ${r.status}${r.gap!==null?` · ${r.gap} days after the previous request`:''}`)].join('\n');navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Copy was blocked by the browser'))}
 });
-document.addEventListener('change',e=>{
-  const t=e.target;
-  if(t.dataset.st){addEvent({actor:'admin',type:'status',client:S.sel,req:t.dataset.st,data:{status:t.value}});render()}
-  if(t.id==='cSel'){S.sel=t.value;render()}
-  if(t.id==='pSel'){S.as=t.value;render()}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.st)act('setStatus',{id:t.dataset.st,status:t.value},'Status updated')});
+document.addEventListener('submit',async e=>{
+  const f=e.target;
+  if(f.id==='reqForm'){e.preventDefault();const ti=$('rTitle').value.trim(),b=$('rBody').value.trim(),l=$('rLink').value.trim();if(!ti||!b){$('rErr').textContent='Add a title and a description first.';return}if(l&&!safeUrl(l)){$('rErr').textContent='The link must start with http:// or https://';return}f.querySelector('button[type=submit]').disabled=true;await act('submitRequest',{title:ti,body:b,type:$('rType').value,pri:$('rPri').value,link:l},'Request sent');return}
+  if(f.dataset.edit){e.preventDefault();const ti=f.elements.title.value.trim(),b=f.elements.body.value.trim();if(!ti||!b){toast('Add a title and a description.');return}editing=null;await act('editRequest',{id:f.dataset.edit,title:ti,body:b},'Saved as a new version');}
 });
-$('addClient').addEventListener('submit',e=>{e.preventDefault();const id='c'+(Object.keys(derive().clients).length+1)+'-'+Date.now().toString(36);const [y,m,d]=$('cStart').value.split('-').map(Number);addEvent({actor:'admin',type:'client_add',client:id,req:null,data:{name:$('cName').value.trim(),project:$('cProj').value.trim(),start:new Date(y,m-1,d).getTime()}});e.target.reset();render()});
-$('reqForm').addEventListener('submit',e=>{e.preventDefault();const ti=$('rTitle').value.trim(),b=$('rBody').value.trim();if(!ti||!b){$('rErr').textContent='Add a title and a description first.';return}$('rErr').textContent='';const id='r'+Date.now().toString(36);addEvent({actor:'client',type:'req_create',client:S.as,req:id,data:{title:ti,body:b,type:$('rType').value,pri:$('rPri').value,link:$('rLink').value.trim()}});e.target.reset();render()});
-['rTitle','rBody'].forEach(i=>$(i).addEventListener('input',()=>$('rErr').textContent=''));
-addEventListener('hashchange',render);
-addEventListener('claude:export',e=>{const D=derive();e.detail.setRows('#ltable',S.events.map(x=>({'#':x.id,Time:fmt(x.ts),By:x.actor,Client:D.clients[x.client]?.name||'',What:x.type,Details:x.data.title||x.data.name||'',Hash:x.hash})))});
+document.addEventListener('input',e=>{if(e.target.id==='rTitle'||e.target.id==='rBody')$('rErr')&&($('rErr').textContent='')});
+addEventListener('hashchange',()=>{if(me&&me.role==='admin')render()});
 
-const start=d=>{if(d&&d.events)S=d;else{try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.events)S=s}catch(e){}}if(!S)seed();render()};
-window.claude?.hot?.snapshot(()=>S);
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+/* ---------- start ---------- */
+(async()=>{if(!token){showAuth();return}try{await enter(await call('me'))}catch(e){signOut('')}})();
 }
 </script>
 </body>
