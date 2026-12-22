@@ -17,7 +17,13 @@ const CFG = {
   SIGNUPS_PER_HOUR: 20,           // global sign-up limit (spam protection)
   REQUESTS_PER_HOUR: 30,          // per client
   PBKDF2_ITER: 3000,              // password hashing work factor
-  MIN_PASSWORD: 10
+  MIN_PASSWORD: 10,
+  // Admin: the only admin account, with stricter rules than clients.
+  ADMIN_EMAIL: 'contactrasel7@gmail.com',
+  ADMIN_MIN_PASSWORD: 12,         // plus upper case, lower case, number and symbol
+  ADMIN_MAX_FAILS: 3,             // wrong passwords before the admin login locks
+  ADMIN_LOCK_SECONDS: 60 * 60,    // 1 hour
+  ADMIN_IDLE_SECONDS: 15 * 60     // admin is logged out after 15 min without activity
 };
 
 const SHEETS = {
@@ -35,8 +41,9 @@ function doGet() {
 }
 
 /**
- * One-time setup. Before running it, add two Script properties
- * (Project settings > Script properties): ADMIN_EMAIL and ADMIN_PASSWORD.
+ * One-time setup. Before running it, add one Script property
+ * (Project settings > Script properties): ADMIN_PASSWORD.
+ * The admin email is CFG.ADMIN_EMAIL above.
  * It creates the sheets, a random pepper and the admin account, then deletes
  * ADMIN_PASSWORD. Running it again does nothing once an admin exists, so it
  * is harmless even if someone calls it.
@@ -46,9 +53,11 @@ function setup() {
   ensureSheets_();
   if (!props.getProperty('PEPPER')) props.setProperty('PEPPER', randomHex_(32));
   if (findUsers_(function (u) { return u.role === 'admin'; }).length) return 'Admin already exists.';
-  const email = normEmail_(props.getProperty('ADMIN_EMAIL'));
+  const email = normEmail_(CFG.ADMIN_EMAIL);
   const pass = props.getProperty('ADMIN_PASSWORD') || '';
-  if (!email || !passwordOk_(pass)) throw new Error('Set ADMIN_EMAIL and a strong ADMIN_PASSWORD first.');
+  if (!email) throw new Error('Set CFG.ADMIN_EMAIL to a valid email.');
+  if (!adminPasswordOk_(pass)) throw new Error('ADMIN_PASSWORD must be at least ' + CFG.ADMIN_MIN_PASSWORD + ' characters with upper case, lower case, a number and a symbol, and not the demo password.');
+  if (findUserByEmail_(email)) throw new Error('A client account already uses the admin email. Delete that row in Users first.');
   const salt = randomHex_(16);
   appendRow_('Users', {
     id: 'u_' + randomHex_(8), email: email, name: 'Admin', company: '', salt: salt,
@@ -61,8 +70,8 @@ function setup() {
 /* ---------- The only callable API ---------- */
 
 const PUBLIC_ACTIONS = { signup: signup_, login: login_ };
-const CLIENT_ACTIONS = { me: me_, logout: logout_, clientHome: clientHome_, submitRequest: submitRequest_, editRequest: editRequest_, withdrawRequest: withdrawRequest_ };
-const ADMIN_ACTIONS = { me: me_, logout: logout_, adminHome: adminHome_, adminClients: adminClients_, approveClient: approveClient_, rejectClient: rejectClient_, blockClient: blockClient_, unblockClient: unblockClient_, adminClient: adminClient_, setStatus: setStatus_, activityLog: activityLog_ };
+const CLIENT_ACTIONS = { me: me_, logout: logout_, changePassword: changePassword_, clientHome: clientHome_, submitRequest: submitRequest_, editRequest: editRequest_, withdrawRequest: withdrawRequest_ };
+const ADMIN_ACTIONS = { me: me_, logout: logout_, changePassword: changePassword_, adminHome: adminHome_, adminClients: adminClients_, approveClient: approveClient_, rejectClient: rejectClient_, blockClient: blockClient_, unblockClient: unblockClient_, adminClient: adminClient_, setStatus: setStatus_, activityLog: activityLog_ };
 
 function api(action, token, payload) {
   try {
@@ -89,7 +98,7 @@ function signup_(p) {
   if (!passwordOk_(pass)) throw userError_('Use at least ' + CFG.MIN_PASSWORD + ' characters with letters and numbers.');
   rateLimit_('signup:global', CFG.SIGNUPS_PER_HOUR, 3600, 'Too many sign-ups right now. Try again later.');
   return withLock_(function () {
-    if (!findUserByEmail_(email)) {
+    if (email !== normEmail_(CFG.ADMIN_EMAIL) && !findUserByEmail_(email)) {
       const salt = randomHex_(16);
       const u = { id: 'u_' + randomHex_(8), email: email, name: name, company: company, salt: salt, hash: hashPassword_(pass, salt), role: 'client', status: 'pending', created: Date.now(), start: '' };
       appendRow_('Users', u);
@@ -102,15 +111,20 @@ function signup_(p) {
 
 function login_(p) {
   const email = normEmail_(p.email), pass = String(p.password || '');
+  const isAdmin = email && email === normEmail_(CFG.ADMIN_EMAIL);
+  const maxFails = isAdmin ? CFG.ADMIN_MAX_FAILS : CFG.MAX_FAILS, lockFor = isAdmin ? CFG.ADMIN_LOCK_SECONDS : CFG.LOCK_SECONDS;
   const cache = CacheService.getScriptCache(), key = 'fail:' + sha256Hex_(email || '-');
-  if (cache.get('lock:' + key)) throw userError_('Too many wrong attempts. Try again in 15 minutes.', 'locked');
+  if (cache.get('lock:' + key)) throw userError_('Too many wrong attempts. Try again later.', 'locked');
   const u = email ? findUserByEmail_(email) : null;
   // Hash even when the user doesn't exist, so response time doesn't reveal it.
   const ok = u ? safeEqual_(hashPassword_(pass, u.salt), u.hash) : (hashPassword_(pass, '00') && false);
   if (!ok) {
     const n = Number(cache.get(key) || 0) + 1;
-    cache.put(key, String(n), CFG.LOCK_SECONDS);
-    if (n >= CFG.MAX_FAILS) cache.put('lock:' + key, '1', CFG.LOCK_SECONDS);
+    cache.put(key, String(n), lockFor);
+    if (n >= maxFails) {
+      cache.put('lock:' + key, '1', lockFor);
+      if (u) withLock_(function () { logEvent_('system', 'login_locked', u.role === 'client' ? u.id : '', '', { name: u.name }); });
+    }
     throw userError_('Email or password is wrong.');
   }
   cache.remove(key);
@@ -118,7 +132,7 @@ function login_(p) {
   if (u.status !== 'approved') throw userError_('This account cannot log in. Contact the developer.', 'blocked');
   const token = randomHex_(32);
   const now = Date.now();
-  cache.put('sess:' + sha256Hex_(token), JSON.stringify({ uid: u.id, created: now, last: now }), CFG.SESSION_SECONDS);
+  cache.put('sess:' + sha256Hex_(token), JSON.stringify({ uid: u.id, role: u.role, pw: String(u.hash).slice(0, 16), created: now, last: now }), CFG.SESSION_SECONDS);
   withLock_(function () { logEvent_(u.id, 'login', u.role === 'client' ? u.id : '', '', {}); });
   return { token: token, user: publicUser_(u) };
 }
@@ -129,15 +143,38 @@ function requireSession_(token) {
   const raw = cache.get(key);
   if (!raw) throw userError_('Your session ended. Please log in again.', 'auth');
   const s = JSON.parse(raw), now = Date.now();
-  if (now - s.last > CFG.IDLE_SECONDS * 1000 || now - s.created > CFG.SESSION_SECONDS * 1000) { cache.remove(key); throw userError_('Your session ended. Please log in again.', 'auth'); }
+  const idle = s.role === 'admin' ? CFG.ADMIN_IDLE_SECONDS : CFG.IDLE_SECONDS;
+  if (now - s.last > idle * 1000 || now - s.created > CFG.SESSION_SECONDS * 1000) { cache.remove(key); throw userError_('Your session ended. Please log in again.', 'auth'); }
   const u = findUserById_(s.uid);
-  if (!u || u.status !== 'approved') { cache.remove(key); throw userError_('This account cannot log in.', 'auth'); }
+  // A password change ends every older session, because pw no longer matches.
+  if (!u || u.status !== 'approved' || u.role !== s.role || String(u.hash).slice(0, 16) !== s.pw) { cache.remove(key); throw userError_('This account cannot log in.', 'auth'); }
   s.last = now;
   cache.put(key, JSON.stringify(s), Math.max(60, Math.floor((s.created + CFG.SESSION_SECONDS * 1000 - now) / 1000)));
   return { key: key, user: u };
 }
 
 function me_(s) { return publicUser_(s.user); }
+
+function changePassword_(s, p) {
+  const u = s.user, cur = String(p.current || ''), next = String(p.next || '');
+  rateLimit_('pw:' + u.id, 5, 3600, 'Too many tries. Try again in an hour.');
+  if (!safeEqual_(hashPassword_(cur, u.salt), u.hash)) throw userError_('Your current password is wrong.');
+  const okNew = u.role === 'admin' ? adminPasswordOk_(next) : passwordOk_(next);
+  if (!okNew) throw userError_(u.role === 'admin' ? 'Use at least ' + CFG.ADMIN_MIN_PASSWORD + ' characters with upper case, lower case, a number and a symbol.' : 'Use at least ' + CFG.MIN_PASSWORD + ' characters with letters and numbers.');
+  if (cur === next) throw userError_('Choose a password you have not used here.');
+  return withLock_(function () {
+    const sh = sheet_('Users'), rows = sh.getDataRange().getValues(), h = rows[0];
+    for (let i = 1; i < rows.length; i++) if (rows[i][0] === u.id) {
+      const salt = randomHex_(16), hash = hashPassword_(next, salt);
+      sh.getRange(i + 1, h.indexOf('salt') + 1).setValue(salt);
+      sh.getRange(i + 1, h.indexOf('hash') + 1).setValue(hash);
+      logEvent_(u.id, 'password_changed', u.role === 'client' ? u.id : '', '', {});
+      CacheService.getScriptCache().remove(s.key);
+      return { message: 'Password changed. Please log in again with the new password.' };
+    }
+    throw userError_('Account not found.');
+  });
+}
 function logout_(s) { CacheService.getScriptCache().remove(s.key); return true; }
 
 /* ---------- Client ---------- */
@@ -361,6 +398,7 @@ function safeEqual_(a, b) {
   return d === 0;
 }
 
+function adminPasswordOk_(p) { return typeof p === 'string' && p.length >= CFG.ADMIN_MIN_PASSWORD && p.length <= 200 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p) && p !== 'Admin-demo-2026'; }
 function passwordOk_(p) { return typeof p === 'string' && p.length >= CFG.MIN_PASSWORD && p.length <= 200 && /[A-Za-z]/.test(p) && /\d/.test(p); }
 function normEmail_(e) { e = String(e || '').trim().toLowerCase(); return e.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/.test(e) ? e : ''; }
 function str_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max); }

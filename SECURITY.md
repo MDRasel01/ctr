@@ -14,6 +14,9 @@ All the protection lives on the server (`apps-script/Code.gs`). The page in the 
 7. **Admin password removed after setup.** `setup()` deletes `ADMIN_PASSWORD` from Script properties after creating the admin, and does nothing if an admin already exists.
 
 ### Login and sessions
+8a. **Stricter admin account.** Only one admin email (`contactrasel7@gmail.com`). The admin password needs 12+ characters with upper case, lower case, a number and a symbol, and the public demo password is refused. 3 wrong admin passwords lock the admin login for 1 hour, and the admin is logged out after 15 idle minutes.
+8b. **The admin email can't be taken.** Nobody can sign up as a client with the admin email.
+8c. **Password change ends every session.** After a password change, all older logins of that account stop working. Lockouts and password changes are written to the Activity log.
 8. **Lockout.** 5 wrong passwords lock that email for 15 minutes.
 9. **Random session tokens.** 256-bit tokens. The server keeps only a SHA-256 hash of each token.
 10. **Session limits.** A session ends after 30 minutes without activity and after 6 hours in total. The page also logs out after 30 idle minutes.

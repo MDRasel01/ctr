@@ -13,6 +13,7 @@ A tool for freelance web developers. Clients send every change request through o
 - **Overview:** summary cards. The big "Clients" card shows active clients and new sign-ups waiting for approval, and opens client management.
 - **Clients:** approve or reject sign-ups, block or unblock clients, and open any client to see all their requests with the days between them.
 - **Activity log:** every action as a new line, with a check that shows if any record was altered.
+- **Change password:** button at the top, for both you and your clients.
 
 ## Sign-up flow
 
@@ -30,7 +31,7 @@ Open `index.html` in a browser. Without a server it runs in **demo mode**: data 
 2. Open **Extensions → Apps Script**.
 3. Replace the contents of `Code.gs` with `apps-script/Code.gs` from this repository.
 4. Add an HTML file named `Index` (File → New → HTML) and paste the whole `index.html` into it.
-5. In **Project settings → Script properties**, add `ADMIN_EMAIL` (your email) and `ADMIN_PASSWORD` (at least 10 characters, letters and numbers).
+5. In **Project settings → Script properties**, add `ADMIN_PASSWORD`: at least 12 characters, with upper case, lower case, a number and a symbol. The admin email is already set to `contactrasel7@gmail.com` (`ADMIN_EMAIL` at the top of `Code.gs`). Never put the password in the code or in GitHub.
 6. Select `setup` in the function menu and click **Run**. Allow the permissions. This creates the `Users` and `Events` sheets and your admin account, then deletes `ADMIN_PASSWORD` from the properties.
 7. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Copy the web app link and send it to your clients.
 

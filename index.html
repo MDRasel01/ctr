@@ -77,7 +77,7 @@ label{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="okmsg hide" id="sOk" role="status"></p>
       <button class="pri" type="submit">Create account</button>
     </form>
-    <div class="demo hide" id="demoBox"><b>Demo mode.</b> Data stays in this browser. Try:<span>Admin: <code>admin@demo.test</code> · <code>Admin-demo-2026</code></span><span>Client: <code>nur@demo.test</code> · <code>Client-demo-2026</code></span></div>
+    <div class="demo hide" id="demoBox"><b>Demo mode.</b> Data stays in this browser. Try:<span>Admin: <code>contactrasel7@gmail.com</code> · <code>Admin-demo-2026</code></span><span>Client: <code>nur@demo.test</code> · <code>Client-demo-2026</code></span></div>
   </div></div>
 </section>
 
@@ -126,7 +126,7 @@ th{font-size:13px;font-weight:500;color:var(--mut)}
   <header><div class="bar">
     <div class="brand"><b>CTR</b><span id="brandName">Requirement tracker</span></div>
     <nav id="nav" class="hide"><a href="#home">Overview</a><a href="#clients">Clients</a><a href="#log">Activity log</a></nav>
-    <div class="who"><span id="whoName"></span><button id="logout">Log out</button></div>
+    <div class="who"><span id="whoName"></span><button id="pwBtn">Change password</button><button id="logout">Log out</button></div>
   </div></header>
   <main id="main" aria-live="polite"></main>
 </div>
@@ -158,20 +158,21 @@ function call(action,payload={}){
 
 /* In-browser stand-in for Code.gs, with the same rules, so the page can be tried without a server. */
 const Demo=(()=>{
-  const KEY='ctr-demo-v2',enc=new TextEncoder();
+  const KEY='ctr-demo-v3',enc=new TextEncoder();
   const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
   const rnd=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
   const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
   const pbkdf2=async(p,salt)=>{const k=await crypto.subtle.importKey('raw',enc.encode(p+'demo-pepper'),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:3000},k,256))};
   const err=(m,code)=>({ok:false,error:m,code});
-  const sessions={},fails={},locks={};
+  const sessions={},fails={},locks={},ADMIN='contactrasel7@gmail.com';
+  const adminPassOk=p=>typeof p==='string'&&p.length>=12&&p.length<=200&&/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p)&&/[^A-Za-z0-9]/.test(p);
   let db=null;
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
   async function log(actor,type,client,req,data,ts){const prev=db.events.length?db.events[db.events.length-1].hash:'0'.repeat(64);const e={id:db.events.length+1,ts:ts??Date.now(),actor,type,client:client||'',req:req||'',data:JSON.stringify(data||{}),prev};e.hash=await sha(prev+JSON.stringify([e.id,e.ts,e.actor,e.type,e.client,e.req,e.data]));db.events.push(e)}
   async function addUser(o){const salt=rnd(16);const u={id:'u_'+rnd(8),email:o.email,name:o.name,company:o.company||'',salt,hash:await pbkdf2(o.password,salt),role:o.role||'client',status:o.status||'pending',created:o.created||Date.now(),start:o.start||0};db.users.push(u);return u}
   async function seed(){
     db={users:[],events:[]};const now=Date.now(),d=n=>now-n*DAY;
-    await addUser({email:'admin@demo.test',name:'Admin',password:'Admin-demo-2026',role:'admin',status:'approved'});
+    await addUser({email:'contactrasel7@gmail.com',name:'Admin',password:'Admin-demo-2026',role:'admin',status:'approved'});
     const a=await addUser({email:'nur@demo.test',name:'Nur Fashion House',company:'E-commerce site',password:'Client-demo-2026',status:'approved',created:d(80),start:d(79)});
     const b=await addUser({email:'greenleaf@demo.test',name:'Green Leaf Clinic',company:'Booking website',password:'Client-demo-2026',status:'approved',created:d(40),start:d(39)});
     const c=await addUser({email:'hasan@demo.test',name:'Hasan Traders',company:'WooCommerce fixes',password:'Client-demo-2026',status:'approved',created:d(24),start:d(23)});
@@ -200,11 +201,12 @@ const Demo=(()=>{
   const passOk=p=>typeof p==='string'&&p.length>=10&&p.length<=200&&/[A-Za-z]/.test(p)&&/\d/.test(p);
   const one=(v,l)=>l.includes(v)?v:l[0];
   const pub_actions={
-    async signup(p){const name=clean(p.name,80),em=email(p.email);if(!name)return err('Enter your name.');if(!em)return err('Enter a valid email address.');if(!passOk(p.password))return err('Use at least 10 characters with letters and numbers.');if(!db.users.find(u=>u.email===em)){const u=await addUser({email:em,name,company:clean(p.company,120),password:p.password});await log('system','signup',u.id,'',{name})}save();return{message:'Thanks. Your account is waiting for approval. You can log in once it is approved.'}},
-    async login(p){const em=email(p.email),k=em||'-';if(locks[k]>Date.now())return err('Too many wrong attempts. Try again in 15 minutes.','locked');const u=db.users.find(x=>x.email===em);const h=await pbkdf2(String(p.password||''),u?u.salt:'00');if(!u||h!==u.hash){fails[k]=(fails[k]||0)+1;if(fails[k]>=5){locks[k]=Date.now()+15*60e3;fails[k]=0}return err('Email or password is wrong.')}fails[k]=0;if(u.status==='pending')return err('Your account is waiting for approval.','pending');if(u.status!=='approved')return err('This account cannot log in. Contact the developer.','blocked');const t=rnd(32);sessions[await sha(t)]={uid:u.id,created:Date.now(),last:Date.now()};try{sessionStorage.setItem('ctr-demo-sess',JSON.stringify(sessions))}catch(e){}await log(u.id,'login',u.role==='client'?u.id:'','',{});save();return{token:t,user:pub(u)}}
+    async signup(p){const name=clean(p.name,80),em=email(p.email);if(!name)return err('Enter your name.');if(!em)return err('Enter a valid email address.');if(!passOk(p.password))return err('Use at least 10 characters with letters and numbers.');if(em!==ADMIN&&!db.users.find(u=>u.email===em)){const u=await addUser({email:em,name,company:clean(p.company,120),password:p.password});await log('system','signup',u.id,'',{name})}save();return{message:'Thanks. Your account is waiting for approval. You can log in once it is approved.'}},
+    async login(p){const em=email(p.email),k=em||'-';if(locks[k]>Date.now())return err('Too many wrong attempts. Try again later.','locked');const isA=em===ADMIN;const u=db.users.find(x=>x.email===em);const h=await pbkdf2(String(p.password||''),u?u.salt:'00');if(!u||h!==u.hash){fails[k]=(fails[k]||0)+1;if(fails[k]>=(isA?3:5)){locks[k]=Date.now()+(isA?60:15)*60e3;fails[k]=0;if(u){await log('system','login_locked',u.role==='client'?u.id:'','',{name:u.name});save()}}return err('Email or password is wrong.')}fails[k]=0;if(u.status==='pending')return err('Your account is waiting for approval.','pending');if(u.status!=='approved')return err('This account cannot log in. Contact the developer.','blocked');const t=rnd(32);sessions[await sha(t)]={uid:u.id,role:u.role,pw:u.hash.slice(0,16),created:Date.now(),last:Date.now()};try{sessionStorage.setItem('ctr-demo-sess',JSON.stringify(sessions))}catch(e){}await log(u.id,'login',u.role==='client'?u.id:'','',{});save();return{token:t,user:pub(u)}}
   };
   const client_actions={
     me:s=>pub(s.user),logout:async s=>{delete sessions[s.key];return true},
+    async changePassword(s,p){const u=s.user,cur=String(p.current||''),nx=String(p.next||'');if(await pbkdf2(cur,u.salt)!==u.hash)return err('Your current password is wrong.');if(!(u.role==='admin'?adminPassOk(nx):passOk(nx)))return err(u.role==='admin'?'Use at least 12 characters with upper case, lower case, a number and a symbol.':'Use at least 10 characters with letters and numbers.');if(cur===nx)return err('Choose a password you have not used here.');u.salt=rnd(16);u.hash=await pbkdf2(nx,u.salt);delete sessions[s.key];await log(u.id,'password_changed',u.role==='client'?u.id:'','',{});save();return{message:'Password changed. Please log in again with the new password.'}},
     clientHome:s=>{const rs=reqsFor(s.user.id);return{user:pub(s.user),stats:statsOf(rs),requests:rs.reverse()}},
     async submitRequest(s,p){const title=clean(p.title,140),body=clean(p.body,4000);if(!title||!body)return err('Add a title and a description.');const id='r_'+rnd(6);await log(s.user.id,'req_create',s.user.id,id,{title,body,type:one(p.type,['New feature','Change','Bug fix','Content update']),pri:one(p.pri,['Normal','High','Low']),link:safeUrl(clean(p.link,500))});save();return{id}},
     async editRequest(s,p){const r=reqsFor(s.user.id).find(x=>x.id===String(p.id));const title=clean(p.title,140),body=clean(p.body,4000);if(!r)return err('Request not found.');if(!title||!body)return err('Add a title and a description.');if(r.withdrawn||r.status==='Done')return err('This request can no longer be edited.');await log(s.user.id,'req_edit',s.user.id,r.id,{title,body});save();return true},
@@ -212,7 +214,7 @@ const Demo=(()=>{
   };
   async function setUser(s,id,status,from){const u=db.users.find(x=>x.id===String(id)&&x.role==='client');if(!u)return err('Client not found.');if(!from.includes(u.status))return err('That change is not possible now.');u.status=status;if(status==='approved'&&!u.start)u.start=Date.now();await log(s.user.id,'client_'+status,u.id,'',{});save();return true}
   const admin_actions={
-    me:client_actions.me,logout:client_actions.logout,
+    me:client_actions.me,logout:client_actions.logout,changePassword:client_actions.changePassword,
     adminHome(){const cl=db.users.filter(u=>u.role==='client'),D=derive(),all=Object.values(D.reqs),wk=Date.now()-7*DAY,nm=Object.fromEntries(db.users.map(u=>[u.id,u.name]));return{clients:{approved:cl.filter(u=>u.status==='approved').length,pending:cl.filter(u=>u.status==='pending').length,blocked:cl.filter(u=>u.status==='blocked').length},stats:{newWeek:all.filter(r=>r.created>wk).length,progress:all.filter(r=>r.status==='In progress').length,waiting:all.filter(r=>r.status==='New').length,editsWeek:D.events.filter(e=>e.type==='req_edit'&&e.ts>wk).length},latest:all.sort((a,b)=>b.created-a.created).slice(0,8).map(r=>({id:r.id,client:r.client,clientName:nm[r.client]||'',title:r.title,created:r.created,status:r.status}))}},
     adminClients(){const cl=db.users.filter(u=>u.role==='client'),D=derive();return{pending:cl.filter(u=>u.status==='pending').map(u=>({id:u.id,name:u.name,email:u.email,company:u.company,created:u.created})),clients:cl.filter(u=>u.status!=='pending'&&u.status!=='rejected').map(u=>summary(u,D))}},
     approveClient:(s,p)=>setUser(s,p.id,'approved',['pending','blocked']),rejectClient:(s,p)=>setUser(s,p.id,'rejected',['pending']),blockClient:(s,p)=>setUser(s,p.id,'blocked',['approved']),unblockClient:(s,p)=>setUser(s,p.id,'approved',['blocked']),
@@ -227,8 +229,8 @@ const Demo=(()=>{
       if(Object.hasOwn(pub_actions,action)){const r=await pub_actions[action](payload);return r&&r.ok===false?r:{ok:true,data:r}}
       if(typeof tok!=='string'||!/^[0-9a-f]{64}$/.test(tok))return err('Please log in.','auth');
       const key=await sha(tok),s=sessions[key],now=Date.now();
-      if(!s||now-s.last>30*60e3||now-s.created>6*3600e3){delete sessions[key];return err('Your session ended. Please log in again.','auth')}
-      const user=db.users.find(u=>u.id===s.uid);if(!user||user.status!=='approved')return err('This account cannot log in.','auth');
+      if(!s||now-s.last>(s.role==='admin'?15:30)*60e3||now-s.created>6*3600e3){delete sessions[key];return err('Your session ended. Please log in again.','auth')}
+      const user=db.users.find(u=>u.id===s.uid);if(!user||user.status!=='approved'||user.role!==s.role||user.hash.slice(0,16)!==s.pw)return err('This account cannot log in.','auth');
       s.last=now;try{sessionStorage.setItem('ctr-demo-sess',JSON.stringify(sessions))}catch(e){}
       const table=user.role==='admin'?admin_actions:client_actions;if(!Object.hasOwn(table,action))return err('Not allowed.');
       const r=await table[action]({key,user},payload||{});return r&&r.ok===false?r:{ok:true,data:r};
@@ -255,16 +257,18 @@ async function enter(user){
   if(user.role==='admin'&&!['home','clients','client','log'].includes(location.hash.slice(1)))location.hash='home';
   await render();
 }
+$('pwBtn').onclick=()=>{pwView=true;render()};
 $('logout').onclick=async()=>{try{await call('logout')}catch(e){}signOut('')};
 
 /* idle logout after 30 minutes */
 let lastAct=Date.now();['pointerdown','keydown'].forEach(x=>addEventListener(x,()=>lastAct=Date.now(),true));
-setInterval(()=>{if(me&&Date.now()-lastAct>30*60e3)signOut('You were logged out after 30 minutes without activity.')},60e3);
+setInterval(()=>{const mins=me&&me.role==='admin'?15:30;if(me&&Date.now()-lastAct>mins*60e3)signOut(`You were logged out after ${mins} minutes without activity.`)},30e3);
 
 /* ---------- rendering ---------- */
 async function render(){
   if(!me)return;
   const m=$('main');
+  if(pwView){m.innerHTML=pwPage();return}
   try{
     if(me.role==='client'){m.innerHTML=clientPage(await call('clientHome'));return}
     view=location.hash.slice(1)||'home';
@@ -276,6 +280,13 @@ async function render(){
   }catch(e){if(me)m.innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
 
+let pwView=false;
+function pwPage(){const a=me.role==='admin';return `<button class="link" data-pwback="1">← Back</button><form class="card" id="pwForm" novalidate style="display:grid;gap:14px;max-width:460px;margin-top:14px"><h1 style="font-size:28px">Change password</h1>
+  <label>Current password<input id="pCur" type="password" autocomplete="current-password" maxlength="200"></label>
+  <label>New password<input id="pNew" type="password" autocomplete="new-password" maxlength="200"><span class="note" style="font-weight:400">${a?'At least 12 characters, with upper case, lower case, a number and a symbol.':'At least 10 characters, with letters and numbers.'}</span></label>
+  <label>Confirm new password<input id="pNew2" type="password" autocomplete="new-password" maxlength="200"></label>
+  <p class="err" id="pErr" role="alert"></p><button class="pri" type="submit">Change password</button>
+  <p class="note" style="margin:0">You will be logged out everywhere and log in again with the new password.</p></form>`}
 function reqCard(r,mode){
   const vers=r.versions.length>1?`<div class="ver">${r.versions.map((v,j)=>`<div class="${j<r.versions.length-1?'old':''}"><b>v${j+1} · ${fmtD(v.ts)}</b> — ${esc(v.body)}</div>`).join('')}</div>`:`<p style="margin:0;white-space:pre-line">${esc(r.body)}</p>`;
   const link=safeUrl(r.link)?` · <a href="${esc(r.link)}" rel="noopener noreferrer" target="_blank">reference link</a>`:'';
@@ -353,7 +364,7 @@ function clientDetail(d){
 }
 
 function logPage(d){
-  const what={signup:'Signed up',login:'Logged in',client_approved:'Client approved',client_rejected:'Sign-up rejected',client_blocked:'Client blocked',req_create:'Request sent',req_edit:'Request edited',req_withdraw:'Request withdrawn',status:'Status changed'};
+  const what={signup:'Signed up',login:'Logged in',client_approved:'Client approved',client_rejected:'Sign-up rejected',client_blocked:'Client blocked',req_create:'Request sent',req_edit:'Request edited',req_withdraw:'Request withdrawn',status:'Status changed',login_locked:'Login locked after wrong passwords',password_changed:'Password changed'};
   return `<div class="row"><div><h1 style="font-size:clamp(28px,4vw,40px)">Activity log</h1><p class="note" style="margin:6px 0 0">Every action is a new line. Nothing is changed or deleted. ${d.total} events · record check: <b style="color:${d.ok?'var(--oki)':'var(--bad)'}">${d.ok?'nothing has been altered':'a record was altered'}</b></p></div>${LIVE?'':'<button id="resetDemo">Reset demo data</button>'}</div>
   <div class="card" style="margin-top:18px"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Time</th><th>Who</th><th>What</th><th>Client</th><th>Details</th></tr></thead><tbody>${d.events.map(e=>`<tr><td>${e.id}</td><td>${fmt(e.ts)}</td><td>${esc(e.actor)}</td><td>${esc(what[e.type]||e.type)}</td><td>${esc(e.client)}</td><td>${esc(e.title)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
@@ -362,8 +373,9 @@ function logPage(d){
 async function act(fn,payload,okMsg){try{await call(fn,payload);if(okMsg)toast(okMsg);await render()}catch(e){toast(e.message)}}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,a');if(!t||!me)return;
-  if(t.dataset.go){location.hash=t.dataset.go;return}
-  if(t.dataset.open){sel=t.dataset.open;location.hash==='#client'?render():location.hash='client';return}
+  if(t.dataset.pwback){pwView=false;render();return}
+  if(t.dataset.go){pwView=false;location.hash=t.dataset.go;return}
+  if(t.dataset.open){pwView=false;sel=t.dataset.open;location.hash==='#client'?render():location.hash='client';return}
   if(t.dataset.act){t.disabled=true;const m={approveClient:'Client approved. They can log in now.',rejectClient:'Sign-up rejected.',blockClient:'Client blocked and logged out.',unblockClient:'Client unblocked.'};await act(t.dataset.act,{id:t.dataset.id},m[t.dataset.act]);return}
   if(t.dataset.ed){editing=t.dataset.ed;render();return}
   if(t.dataset.cancel){editing=null;render();return}
@@ -374,11 +386,12 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.st)act('setStatus',{id:t.dataset.st,status:t.value},'Status updated')});
 document.addEventListener('submit',async e=>{
   const f=e.target;
+  if(f.id==='pwForm'){e.preventDefault();const c=$('pCur').value,n=$('pNew').value,a=me.role==='admin';const ok=a?(n.length>=12&&/[a-z]/.test(n)&&/[A-Z]/.test(n)&&/\d/.test(n)&&/[^A-Za-z0-9]/.test(n)):(n.length>=10&&/[A-Za-z]/.test(n)&&/\d/.test(n));if(!c){$('pErr').textContent='Enter your current password.';return}if(!ok){$('pErr').textContent=a?'Use at least 12 characters with upper case, lower case, a number and a symbol.':'Use at least 10 characters with letters and numbers.';return}if(n!==$('pNew2').value){$('pErr').textContent='The two new passwords are different.';return}f.querySelector('button[type=submit]').disabled=true;try{const r=await call('changePassword',{current:c,next:n});pwView=false;signOut('');$('lErr').textContent='';toast(r.message)}catch(x){$('pErr').textContent=x.message;f.querySelector('button[type=submit]').disabled=false}return}
   if(f.id==='reqForm'){e.preventDefault();const ti=$('rTitle').value.trim(),b=$('rBody').value.trim(),l=$('rLink').value.trim();if(!ti||!b){$('rErr').textContent='Add a title and a description first.';return}if(l&&!safeUrl(l)){$('rErr').textContent='The link must start with http:// or https://';return}f.querySelector('button[type=submit]').disabled=true;await act('submitRequest',{title:ti,body:b,type:$('rType').value,pri:$('rPri').value,link:l},'Request sent');return}
   if(f.dataset.edit){e.preventDefault();const ti=f.elements.title.value.trim(),b=f.elements.body.value.trim();if(!ti||!b){toast('Add a title and a description.');return}editing=null;await act('editRequest',{id:f.dataset.edit,title:ti,body:b},'Saved as a new version');}
 });
 document.addEventListener('input',e=>{if(e.target.id==='rTitle'||e.target.id==='rBody')$('rErr')&&($('rErr').textContent='')});
-addEventListener('hashchange',()=>{if(me&&me.role==='admin')render()});
+addEventListener('hashchange',()=>{pwView=false;if(me&&me.role==='admin')render()});
 
 /* ---------- start ---------- */
 (async()=>{if(!token){showAuth();return}try{await enter(await call('me'))}catch(e){signOut('')}})();
