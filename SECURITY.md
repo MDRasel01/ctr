@@ -40,7 +40,13 @@ All the protection lives on the server (`apps-script/Code.gs`). The page in the 
 ### In the page
 23. **Everything shown is escaped**, so a request containing HTML or script shows as text and never runs.
 24. **No framing by other sites** (`XFrameOptionsMode.DEFAULT`), which blocks clickjacking.
-25. **No referrer** is sent with outgoing links, and links open with `rel="noopener noreferrer"`.
+25. **No referrer** is sent with outgoing links: they open with `rel="noopener noreferrer"`.
+
+### Google sign-in
+26. **Token checked on the server.** Google verifies the signature; the server checks the client ID, issuer, expiry and that the email is verified.
+27. **Only Gmail and Workspace addresses**, where Google is the authority on who owns the email.
+28. **Approval still applies.** A new Google account is `pending` until you approve it.
+29. **Old password dropped.** The first Google sign-in of a client removes their password and ends their older sessions.
 
 ## What is still up to you
 

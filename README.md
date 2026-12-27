@@ -37,6 +37,17 @@ Open `index.html` in a browser. Without a server it runs in **demo mode**: data 
 
 When you update the code later, use **Deploy → Manage deployments → Edit → New version** so the link stays the same.
 
+## Google sign-in (page on Vercel, data in Google Sheets)
+
+Google's button does not work inside the Apps Script page, so host `index.html` on your own domain and let it call Apps Script as an API.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create an **OAuth client ID** of type **Web application**. Add your site (for example `https://ctr-one.vercel.app`) under **Authorised JavaScript origins**. No redirect URI or client secret is needed. On the **Audience** screen, publish the app so clients other than test users can sign in.
+2. Put the client ID in `CFG.GOOGLE_CLIENT_ID` in `Code.gs` and in `CONFIG.GOOGLE_CLIENT_ID` in `index.html`.
+3. In Apps Script, run `setup` once more and allow the new permission (connect to an external service).
+4. **Deploy → Manage deployments → Edit → New version** (Execute as **Me**, access **Anyone**). Copy the `/exec` link into `CONFIG.API_URL` in `index.html`.
+
+A new Google sign-in still waits for your approval. When an existing client first uses Google, their old password stops working.
+
 ## Files
 
 | File | What it is |

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Client requirement tracker</title>
 <meta name="claude:search" content="A requirement tracker for a freelance web developer with sign-up, admin approval and login. Clients see one page with a small bento summary, a request form and their request cards; the admin sees bento overview cards, client management with approvals, each client's request history with gaps in days, and a hash-chained activity log. Cobalt and white app layout, like a ticket tracker or client portal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -66,6 +66,10 @@ label{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="err" id="lErr" role="alert"></p>
       <button class="pri" type="submit">Log in</button>
     </form>
+    <div class="hide" id="gBox" style="display:grid;gap:12px;justify-items:center">
+      <span class="note">or</span>
+      <div id="gBtn" style="min-height:44px"></div>
+    </div>
     <form id="signupForm" class="hide" style="display:grid;gap:14px" novalidate>
       <h2 style="font-size:26px">Create your account</h2>
       <label>Full name<input id="sName" autocomplete="name" required maxlength="80"></label>
@@ -147,12 +151,22 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hid
 const statusLabel=(s,client)=>client&&s==='New'?'Received':s;
 const chip=(s,client)=>`<span class="chip ${s==='New'?'new':s==='In progress'?'prog':s==='Done'?'done':''}">${esc(statusLabel(s,client))}</span>`;
 
+/* ---------- settings: fill in both to run on your own domain (both values are public, not secrets) ---------- */
+const CONFIG={
+  API_URL:'',          // Apps Script web app link, ends with /exec
+  GOOGLE_CLIENT_ID:''  // ends with .apps.googleusercontent.com
+};
+
 /* ---------- API: real server (Apps Script) or in-browser demo ---------- */
-const LIVE=!!(window.google&&google.script&&google.script.run);
+const IN_SCRIPT=!!(window.google&&window.google.script&&window.google.script.run);
+const REMOTE=!IN_SCRIPT&&!!CONFIG.API_URL;
+const LIVE=IN_SCRIPT||REMOTE;
 let token=store.get('ctr-token');
 function call(action,payload={}){
   const done=r=>{if(r&&r.ok)return r.data;if(r&&r.code==='auth'){signOut(r.error);}throw new Error(r&&r.error||'Something went wrong.')};
-  if(LIVE)return new Promise((res,rej)=>google.script.run.withSuccessHandler(r=>{try{res(done(r))}catch(e){rej(e)}}).withFailureHandler(()=>rej(new Error('Could not reach the server. Check your connection.'))).api(action,token,payload));
+  // text/plain keeps this a "simple" request: Apps Script cannot answer a CORS preflight.
+  if(REMOTE)return fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token,payload})}).then(r=>r.json()).catch(()=>{throw new Error('Could not reach the server. Check your connection.')}).then(done);
+  if(IN_SCRIPT)return new Promise((res,rej)=>google.script.run.withSuccessHandler(r=>{try{res(done(r))}catch(e){rej(e)}}).withFailureHandler(()=>rej(new Error('Could not reach the server. Check your connection.'))).api(action,token,payload));
   return Demo.api(action,token,payload).then(done);
 }
 
@@ -240,6 +254,22 @@ const Demo=(()=>{
 
 /* ---------- auth screen ---------- */
 let me=null,view='home',sel=null,editing=null;
+/* Google sign-in: only on your own domain. Google does not allow it inside the Apps Script page. */
+function initGoogle(){
+  if(!REMOTE||!CONFIG.GOOGLE_CLIENT_ID)return;
+  const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
+  s.onload=()=>{
+    $('gBox').classList.remove('hide');
+    google.accounts.id.initialize({client_id:CONFIG.GOOGLE_CLIENT_ID,callback:onGoogle});
+    google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',text:'continue_with',width:Math.min(400,$('gBox').clientWidth||320)});
+  };
+  document.head.appendChild(s);
+}
+async function onGoogle(res){
+  $('lErr').textContent='';
+  try{const r=await call('googleLogin',{credential:res.credential});token=r.token;store.set('ctr-token',token);await enter(r.user)}
+  catch(x){setTab(false);$('lErr').textContent=x.message}
+}
 function showAuth(msg){$('app').classList.add('hide');$('auth').classList.remove('hide');$('demoBox').classList.toggle('hide',LIVE);if(msg)$('lErr').textContent=msg}
 function signOut(msg){token=null;me=null;store.set('ctr-token',null);showAuth(msg)}
 function setTab(signup){$('loginForm').classList.toggle('hide',signup);$('signupForm').classList.toggle('hide',!signup);$('tabLogin').classList.toggle('on',!signup);$('tabSignup').classList.toggle('on',signup);$('tabLogin').setAttribute('aria-selected',!signup);$('tabSignup').setAttribute('aria-selected',signup)}
@@ -252,6 +282,7 @@ $('signupForm').addEventListener('submit',async e=>{e.preventDefault();const b=e
 async function enter(user){
   me=user;$('auth').classList.add('hide');$('app').classList.remove('hide');
   $('whoName').textContent=user.name;
+  $('pwBtn').classList.toggle('hide',!!user.google); // Google-only accounts have no password
   $('nav').classList.toggle('hide',user.role!=='admin');
   $('brandName').textContent=user.role==='admin'?'Requirement tracker':(user.company||'Project requests');
   if(user.role==='admin'&&!['home','clients','client','log'].includes(location.hash.slice(1)))location.hash='home';
@@ -394,6 +425,7 @@ document.addEventListener('input',e=>{if(e.target.id==='rTitle'||e.target.id==='
 addEventListener('hashchange',()=>{pwView=false;if(me&&me.role==='admin')render()});
 
 /* ---------- start ---------- */
+initGoogle();
 (async()=>{if(!token){showAuth();return}try{await enter(await call('me'))}catch(e){signOut('')}})();
 }
 </script>

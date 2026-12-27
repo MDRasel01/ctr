@@ -10,6 +10,7 @@
 
 const CFG = {
   APP_NAME: 'CTR — Client requirement tracker',
+  GOOGLE_CLIENT_ID: '',           // same value as CONFIG.GOOGLE_CLIENT_ID in index.html
   SESSION_SECONDS: 6 * 60 * 60,   // hard session limit (CacheService max is 6 h)
   IDLE_SECONDS: 30 * 60,          // log out after 30 min without activity
   MAX_FAILS: 5,                   // wrong passwords before lockout
@@ -38,6 +39,13 @@ function doGet() {
     .setTitle(CFG.APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT); // no framing by other sites (clickjacking)
+}
+
+/** JSON API for the page hosted on your own domain (for example Vercel). Same rules as api(). */
+function doPost(e) {
+  let q = {};
+  try { q = JSON.parse(e.postData.contents) || {}; } catch (x) {}
+  return ContentService.createTextOutput(JSON.stringify(api(q.action, q.token, q.payload))).setMimeType(ContentService.MimeType.JSON);
 }
 
 /**
@@ -69,7 +77,7 @@ function setup() {
 
 /* ---------- The only callable API ---------- */
 
-const PUBLIC_ACTIONS = { signup: signup_, login: login_ };
+const PUBLIC_ACTIONS = { signup: signup_, login: login_, googleLogin: googleLogin_ };
 const CLIENT_ACTIONS = { me: me_, logout: logout_, changePassword: changePassword_, clientHome: clientHome_, submitRequest: submitRequest_, editRequest: editRequest_, withdrawRequest: withdrawRequest_ };
 const ADMIN_ACTIONS = { me: me_, logout: logout_, changePassword: changePassword_, adminHome: adminHome_, adminClients: adminClients_, approveClient: approveClient_, rejectClient: rejectClient_, blockClient: blockClient_, unblockClient: unblockClient_, adminClient: adminClient_, setStatus: setStatus_, activityLog: activityLog_ };
 
@@ -128,6 +136,48 @@ function login_(p) {
     throw userError_('Email or password is wrong.');
   }
   cache.remove(key);
+  return startSession_(u);
+}
+
+/* Sign in with Google. A new email becomes a pending client, so your approval is still needed. */
+function googleLogin_(p) {
+  const g = verifyGoogle_(p.credential);
+  const u = withLock_(function () {
+    let user = findUserByEmail_(g.email);
+    if (!user) {
+      if (g.email === normEmail_(CFG.ADMIN_EMAIL)) throw userError_('Run setup() first to create the admin account.');
+      rateLimit_('signup:global', CFG.SIGNUPS_PER_HOUR, 3600, 'Too many sign-ups right now. Try again later.');
+      user = { id: 'u_' + randomHex_(8), email: g.email, name: g.name, company: '', salt: 'google', hash: randomHex_(32), role: 'client', status: 'pending', created: Date.now(), start: '' };
+      appendRow_('Users', user);
+      logEvent_('system', 'signup', user.id, '', { name: user.name });
+    } else if (user.role === 'client' && user.salt !== 'google') {
+      // Sign-up does not prove who owns an email, but Google does. Drop the old
+      // password, so someone who registered another person's email loses access.
+      user.salt = 'google';
+      user.hash = randomHex_(32);
+      setUserFields_(user.id, { salt: user.salt, hash: user.hash });
+      logEvent_(user.id, 'password_changed', user.id, '', {});
+    }
+    return user;
+  });
+  return startSession_(u);
+}
+
+function verifyGoogle_(credential) {
+  const t = String(credential || ''), fail = 'Google sign-in failed. Please try again.';
+  if (!CFG.GOOGLE_CLIENT_ID || t.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) throw userError_(fail);
+  // Google checks the signature; we check that the token was issued for this app.
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(t), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw userError_(fail);
+  const c = parse_(r.getContentText()), email = normEmail_(c.email);
+  if (c.aud !== CFG.GOOGLE_CLIENT_ID || (c.iss !== 'https://accounts.google.com' && c.iss !== 'accounts.google.com') || Number(c.exp) * 1000 < Date.now()) throw userError_(fail);
+  // Google is the authority only for Gmail and Google Workspace addresses.
+  if (!email || String(c.email_verified) !== 'true' || !(/@gmail\.com$/.test(email) || c.hd)) throw userError_('Use a Gmail or Google Workspace account.');
+  return { email: email, name: str_(c.name, 80) || email.split('@')[0] };
+}
+
+function startSession_(u) {
+  const cache = CacheService.getScriptCache();
   if (u.status === 'pending') throw userError_('Your account is waiting for approval.', 'pending');
   if (u.status !== 'approved') throw userError_('This account cannot log in. Contact the developer.', 'blocked');
   const token = randomHex_(32);
@@ -349,6 +399,13 @@ function readAll_(n) {
   return v.map(function (row) { const o = {}; h.forEach(function (k, i) { o[k] = typeof row[i] === 'string' ? unsafe_(row[i]) : row[i]; }); return o; });
 }
 function appendRow_(n, obj) { sheet_(n).appendRow(SHEETS[n].map(function (k) { return safeCell_(obj[k]); })); }
+function setUserFields_(id, fields) {
+  const sh = sheet_('Users'), rows = sh.getDataRange().getValues(), h = rows[0];
+  for (let i = 1; i < rows.length; i++) if (rows[i][0] === id) {
+    Object.keys(fields).forEach(function (k) { sh.getRange(i + 1, h.indexOf(k) + 1).setValue(fields[k]); });
+    return;
+  }
+}
 function findUsers_(fn) { return readAll_('Users').filter(fn); }
 function findUserByEmail_(email) { return findUsers_(function (u) { return u.email === email; })[0] || null; }
 function findUserById_(id) { return findUsers_(function (u) { return u.id === String(id || ''); })[0] || null; }
@@ -407,7 +464,7 @@ function url_(v) { v = str_(v, 500); return /^https?:\/\/[^\s<>"']+$/i.test(v) ?
 function safeCell_(v) { v = v == null ? '' : v; return typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; } // stops formula injection in Sheets
 function unsafe_(v) { return v; }
 function parse_(s) { try { return JSON.parse(s) || {}; } catch (e) { return {}; } }
-function publicUser_(u) { return { id: u.id, name: u.name, email: u.email, company: u.company, role: u.role, start: Number(u.start) || 0 }; }
+function publicUser_(u) { return { id: u.id, name: u.name, email: u.email, company: u.company, role: u.role, start: Number(u.start) || 0, google: u.salt === 'google' }; }
 function userError_(msg, code) { const e = new Error(msg); e.userMessage = msg; e.code = code; return e; }
 function randomHex_(bytes) { let s = ''; while (s.length < bytes * 2) s += sha256Hex_(Utilities.getUuid() + Math.random() + Date.now()); return s.slice(0, bytes * 2); }
 function sha256Hex_(s) { return toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)); }
