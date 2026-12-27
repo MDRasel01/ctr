@@ -151,26 +151,22 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hid
 const statusLabel=(s,client)=>client&&s==='New'?'Received':s;
 const chip=(s,client)=>`<span class="chip ${s==='New'?'new':s==='In progress'?'prog':s==='Done'?'done':''}">${esc(statusLabel(s,client))}</span>`;
 
-/* ---------- settings: fill in both to run on your own domain (both values are public, not secrets) ---------- */
+/* ---------- settings (both values are public, not secrets) ---------- */
 const CONFIG={
-  API_URL:'',          // Apps Script web app link, ends with /exec
-  GOOGLE_CLIENT_ID:'950235253519-60np2e7pfsp9cev41h1m9u1gc7knja6v.apps.googleusercontent.com'  // ends with .apps.googleusercontent.com
+  API_URL:'/api',  // api/index.js on Vercel
+  GOOGLE_CLIENT_ID:'950235253519-60np2e7pfsp9cev41h1m9u1gc7knja6v.apps.googleusercontent.com'
 };
 
-/* ---------- API: real server (Apps Script) or in-browser demo ---------- */
-const IN_SCRIPT=!!(window.google&&window.google.script&&window.google.script.run);
-const REMOTE=!IN_SCRIPT&&!!CONFIG.API_URL;
-const LIVE=IN_SCRIPT||REMOTE;
+/* ---------- API: real server or in-browser demo (when the file is opened from disk) ---------- */
+const LIVE=location.protocol.startsWith('http');
 let token=store.get('ctr-token');
 function call(action,payload={}){
   const done=r=>{if(r&&r.ok)return r.data;if(r&&r.code==='auth'){signOut(r.error);}throw new Error(r&&r.error||'Something went wrong.')};
-  // text/plain keeps this a "simple" request: Apps Script cannot answer a CORS preflight.
-  if(REMOTE)return fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token,payload})}).then(r=>r.json()).catch(()=>{throw new Error('Could not reach the server. Check your connection.')}).then(done);
-  if(IN_SCRIPT)return new Promise((res,rej)=>google.script.run.withSuccessHandler(r=>{try{res(done(r))}catch(e){rej(e)}}).withFailureHandler(()=>rej(new Error('Could not reach the server. Check your connection.'))).api(action,token,payload));
+  if(LIVE)return fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token,payload})}).then(r=>r.json()).catch(()=>{throw new Error('Could not reach the server. Check your connection.')}).then(done);
   return Demo.api(action,token,payload).then(done);
 }
 
-/* In-browser stand-in for Code.gs, with the same rules, so the page can be tried without a server. */
+/* In-browser stand-in for api/index.js, with the same rules, so the page can be tried without a server. */
 const Demo=(()=>{
   const KEY='ctr-demo-v3',enc=new TextEncoder();
   const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -254,9 +250,9 @@ const Demo=(()=>{
 
 /* ---------- auth screen ---------- */
 let me=null,view='home',sel=null,editing=null;
-/* Google sign-in: only on your own domain. Google does not allow it inside the Apps Script page. */
+/* Google sign-in */
 function initGoogle(){
-  if(!REMOTE||!CONFIG.GOOGLE_CLIENT_ID)return;
+  if(!LIVE||!CONFIG.GOOGLE_CLIENT_ID)return;
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=()=>{
     $('gBox').classList.remove('hide');

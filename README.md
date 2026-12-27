@@ -23,35 +23,21 @@ A tool for freelance web developers. Clients send every change request through o
 
 ## Try it
 
-Open `index.html` in a browser. Without a server it runs in **demo mode**: data stays in that browser, and the demo logins are shown on the sign-in page.
+Open `index.html` from your disk. It runs in **demo mode**: data stays in that browser, and the demo logins are shown on the sign-in page.
 
-## Run it for real (Google Sheets + Apps Script)
+## Run it for real (Vercel + Neon)
 
-1. Create a new Google Sheet. Do not share it with anyone.
-2. Open **Extensions → Apps Script**.
-3. Replace the contents of `Code.gs` with `apps-script/Code.gs` from this repository.
-4. Add an HTML file named `Index` (File → New → HTML) and paste the whole `index.html` into it.
-5. In **Project settings → Script properties**, add `ADMIN_PASSWORD`: at least 12 characters, with upper case, lower case, a number and a symbol. The admin email is already set to `contactrasel7@gmail.com` (`ADMIN_EMAIL` at the top of `Code.gs`). Never put the password in the code or in GitHub.
-6. Select `setup` in the function menu and click **Run**. Allow the permissions. This creates the `Users` and `Events` sheets and your admin account, then deletes `ADMIN_PASSWORD` from the properties.
-7. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Copy the web app link and send it to your clients.
+1. Import this repository into Vercel.
+2. In the project, open **Storage** and create a **Neon** Postgres database connected to it. This sets `DATABASE_URL`. Redeploy.
+3. Create a Google **OAuth client ID** (Web application) and add your site under **Authorised JavaScript origins**. Put the ID in `CFG.GOOGLE_CLIENT_ID` (`api/index.js`) and `CONFIG.GOOGLE_CLIENT_ID` (`index.html`).
+4. Set `CFG.ADMIN_EMAIL` in `api/index.js`. Sign in with that Google account to get the admin view. There is no admin password.
 
-When you update the code later, use **Deploy → Manage deployments → Edit → New version** so the link stays the same.
-
-## Google sign-in (page on Vercel, data in Google Sheets)
-
-Google's button does not work inside the Apps Script page, so host `index.html` on your own domain and let it call Apps Script as an API.
-
-1. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create an **OAuth client ID** of type **Web application**. Add your site (for example `https://ctr-one.vercel.app`) under **Authorised JavaScript origins**. No redirect URI or client secret is needed. On the **Audience** screen, publish the app so clients other than test users can sign in.
-2. Put the client ID in `CFG.GOOGLE_CLIENT_ID` in `Code.gs` and in `CONFIG.GOOGLE_CLIENT_ID` in `index.html`.
-3. In Apps Script, run `setup` once more and allow the new permission (connect to an external service).
-4. **Deploy → Manage deployments → Edit → New version** (Execute as **Me**, access **Anyone**). Copy the `/exec` link into `CONFIG.API_URL` in `index.html`.
-
-A new Google sign-in still waits for your approval. When an existing client first uses Google, their old password stops working.
+The tables are created on the first request.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html` | The whole page: sign-in, client page, admin pages, plus the demo mode |
-| `apps-script/Code.gs` | The server: accounts, sessions, approvals, requests, Google Sheets storage |
+| `api/index.js` | The server: accounts, sessions, approvals, requests, Postgres storage |
 | `SECURITY.md` | Every security measure and what is still up to you |
