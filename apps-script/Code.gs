@@ -10,7 +10,7 @@
 
 const CFG = {
   APP_NAME: 'CTR — Client requirement tracker',
-  GOOGLE_CLIENT_ID: '',           // same value as CONFIG.GOOGLE_CLIENT_ID in index.html
+  GOOGLE_CLIENT_ID: '950235253519-60np2e7pfsp9cev41h1m9u1gc7knja6v.apps.googleusercontent.com',         // same value as CONFIG.GOOGLE_CLIENT_ID in index.html
   SESSION_SECONDS: 6 * 60 * 60,   // hard session limit (CacheService max is 6 h)
   IDLE_SECONDS: 30 * 60,          // log out after 30 min without activity
   MAX_FAILS: 5,                   // wrong passwords before lockout
